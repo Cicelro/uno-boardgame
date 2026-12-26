@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <title>Bộ 108 Thẻ Bài UNO — Thiết Kế Sặc Sỡ Vui Tươi</title>
+
+  <!-- Non-blocking Be Vietnam Pro font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" media="print" onload="this.media='all'" />
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" />
+  </noscript>
+
+  <link rel="stylesheet" href="./uno-cards.css?v=4" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #F8FAFC;
+      color: #111111;
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-text-size-adjust: 100%;
+      touch-action: pan-x pan-y;
+      overflow-x: clip;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-zoom-tap { touch-action: pan-y; }
+    html.modal-open, body.modal-open { overscroll-behavior: none; }
+
+    /* Clean Mobbin Light Shell */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid #E2E8F0;
+      padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: #181828;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 13px;
+      color: #FFD400;
+      letter-spacing: -0.04em;
+      border: 1px solid #E2E8F0;
+      flex-shrink: 0;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.2;
+      color: #111111;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: #64748B;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      background: #F1F5F9;
+      padding: 3px;
+      border-radius: 12px;
+      border: 1px solid #E2E8F0;
+      gap: 2px;
+    }
+    .seg-btn {
+      min-height: 38px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: #475569;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .seg-btn:active { transform: scale(0.98); }
+    .seg-btn.is-active {
+      background: #FFFFFF;
+      color: #111111;
+      border: 1px solid #E2E8F0;
+    }
+
+    .main {
+      padding: 16px 16px max(32px, env(safe-area-inset-bottom));
+    }
+
+    .panel {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .panel-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+      color: #111111;
+    }
+    .panel-sub {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: #64748B;
+    }
+
+    /* Filter Chips */
+    .chips-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 0 6px;
+      scrollbar-width: none;
+    }
+    .chips-bar::-webkit-scrollbar { display: none; }
+    .chip {
+      flex: 0 0 auto;
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: 9999px;
+      border: 1px solid #E2E8F0;
+      background: #FFFFFF;
+      color: #334155;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .chip:active { transform: scale(0.97); }
+    .chip.is-active {
+      background: #111111;
+      color: #FFFFFF;
+      border-color: #111111;
+    }
+    .chip-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+    }
+
+    /* Action Buttons */
+    .btn-lite {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid #E2E8F0;
+      background: #FFFFFF;
+      color: #111111;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .btn-lite:active { transform: scale(0.98); }
+    .btn-lite:hover { background: #F8FAFC; }
+
+    /* Interactive Hand Playground */
+    .playground-table {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 14px;
+      padding: 14px 12px 6px;
+    }
+    .playground-top {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 6px 0 14px;
+      flex-wrap: wrap;
+    }
+    .pile-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .pile-caption {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748B;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    /* Card Grid */
+    .deck-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+      gap: 14px 10px;
+      justify-items: center;
+    }
+    @media (min-width: 640px) {
+      .deck-grid {
+        grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+        gap: 18px 14px;
+      }
+    }
+    .card-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+    .card-meta {
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #334155;
+      line-height: 1.25;
+    }
+    .card-pts {
+      font-size: 11px;
+      font-weight: 600;
+      color: #64748B;
+    }
+
+    /* Stats Summary Strip */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    @media (min-width: 640px) {
+      .stats-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    }
+    .stat-box {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .stat-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #64748B;
+    }
+    .stat-val {
+      margin-top: 2px;
+      font-size: 18px;
+      font-weight: 800;
+      color: #111111;
+    }
+
+    /* Modal Inspect */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+    @media (min-width: 640px) {
+      .modal-backdrop { align-items: center; }
+    }
+    .modal-backdrop.is-open { display: flex; }
+    .modal-sheet {
+      width: 100%;
+      max-width: 420px;
+      max-height: 92dvh;
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid #E2E8F0;
+    }
+    .modal-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .modal-footer {
+      flex-shrink: 0;
+      padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+      border-top: 1px solid #E2E8F0;
+      display: flex;
+      gap: 8px;
+    }
+    .modal-footer button { flex: 1; justify-content: center; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translate(-50%, 16px);
+      background: #111827;
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 200ms ease;
+      z-index: 120;
+      max-width: calc(100vw - 32px);
+      text-align: center;
+    }
+    .toast.is-show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  </style>
+</head>
+<body>
+  <!-- Internal SVG Icon Sprite -->
+  <svg style="display:none" aria-hidden="true">
+    <symbol id="icon-flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
+    </symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <path d="M18 6 6 18M6 6l12 12"/>
+    </symbol>
+    <symbol id="icon-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/>
+    </symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="container topbar-row">
+      <div class="brand">
+        <div class="brand-mark">UNO</div>
+        <div>
+          <h1>Bộ 108 Thẻ Bài UNO</h1>
+          <p>Thiết kế sặc sỡ vui tươi · Vector SVG siêu nét trên Mobile</p>
+        </div>
+      </div>
+
+      <div class="seg-group no-zoom-tap" role="tablist" aria-label="Chế độ xem bộ bài">
+        <button type="button" class="seg-btn is-active" data-mode="unique" role="tab" aria-selected="true">54 Mẫu + Mặt sau</button>
+        <button type="button" class="seg-btn" data-mode="full108" role="tab" aria-selected="false">Đủ 108 Lá</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main container">
+    <!-- Deck Composition Summary -->
+    <section class="stats-strip tabular-nums" aria-label="Cấu trúc bộ bài">
+      <div class="stat-box">
+        <div class="stat-label">Tổng bộ bài</div>
+        <div class="stat-val">108 lá</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Lá số (0–9)</div>
+        <div class="stat-val">76 lá</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Chức năng</div>
+        <div class="stat-val">24 lá</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Wild &amp; +4</div>
+        <div class="stat-val">8 lá</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Đang hiển thị</div>
+        <div class="stat-val" id="visible-count">55 lá</div>
+      </div>
+    </section>
+
+    <!-- Interactive 2-Tap / Swipe Hand Test -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Thử cảm giác cầm bài &amp; thao tác 2 chạm / vuốt lên</h2>
+          <p class="panel-sub">Chạm 1 lần để nhấc lá · Chạm lần 2 hoặc vuốt lên để đánh xuống bàn · Có minh họa khóa +4 đánh cuối</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-lite no-zoom-tap" id="btn-toggle-last4">Thử trạng thái còn 1 lá +4</button>
+          <button type="button" class="btn-lite no-zoom-tap" id="btn-deal-demo">
+            <svg width="16" height="16"><use href="#icon-shuffle"/></svg>
+            Chia lại 7 lá
+          </button>
+        </div>
+      </div>
+
+      <div class="playground-table">
+        <div class="playground-top">
+          <div class="pile-box">
+            <div id="demo-draw-pile"></div>
+            <span class="pile-caption">Xấp rút (Mặt sau)</span>
+          </div>
+          <div class="pile-box">
+            <div id="demo-discard-pile"></div>
+            <span class="pile-caption" id="demo-discard-label">Lá trên bàn</span>
+          </div>
+        </div>
+        <div class="uno-hand-tray" id="demo-hand" aria-label="Bài trên tay mẫu"></div>
+      </div>
+    </section>
+
+    <!-- Complete Deck Gallery -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Toàn bộ thẻ bài trong bộ UNO</h2>
+          <p class="panel-sub">Chạm bất kỳ thẻ bài nào để xem phóng to, lật 3D mặt sau và đọc điểm/luật lá bài</p>
+        </div>
+        <button type="button" class="btn-lite no-zoom-tap" id="btn-flip-all">
+          <svg width="16" height="16"><use href="#icon-flip"/></svg>
+          Lật tất cả mặt sau
+        </button>
+      </div>
+
+      <div class="chips-bar no-zoom-tap" id="color-filters" role="tablist" aria-label="Lọc theo màu">
+        <button type="button" class="chip is-active" data-filter="all">Tất cả</button>
+        <button type="button" class="chip" data-filter="red"><span class="chip-dot" style="background:#FF2E4C"></span>Đỏ (25)</button>
+        <button type="button" class="chip" data-filter="yellow"><span class="chip-dot" style="background:#FFD000"></span>Vàng (25)</button>
+        <button type="button" class="chip" data-filter="green"><span class="chip-dot" style="background:#1EC95B"></span>Xanh lá (25)</button>
+        <button type="button" class="chip" data-filter="blue"><span class="chip-dot" style="background:#1C88FF"></span>Xanh dương (25)</button>
+        <button type="button" class="chip" data-filter="wild"><span class="chip-dot" style="background:#1C1E33"></span>Wild &amp; +4 (8)</button>
+        <button type="button" class="chip" data-filter="back"><span class="chip-dot" style="background:#D91438"></span>Mặt sau</button>
+      </div>
+
+      <div class="deck-grid" id="deck-grid" style="margin-top:14px;"></div>
+    </section>
+  </main>
+
+  <!-- Card Inspector Modal -->
+  <div class="modal-backdrop" id="inspect-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <strong id="modal-title" style="font-size:15px;">Chi tiết lá bài</strong>
+          <div id="modal-sub" class="tabular-nums" style="font-size:12px; color:#64748B;"></div>
+        </div>
+        <button type="button" class="btn-lite" id="modal-close" style="min-width:44px; padding:0; justify-content:center;" aria-label="Đóng">
+          <svg width="18" height="18"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="modal-card-slot"></div>
+        <p id="modal-desc" style="margin:0; text-align:center; font-size:13.5px; color:#334155; line-height:1.5; max-width:320px;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-lite no-zoom-tap" id="modal-flip">
+          <svg width="16" height="16"><use href="#icon-flip"/></svg>
+          Lật 3D mặt sau
+        </button>
+        <button type="button" class="btn-lite no-zoom-tap" id="modal-ok" style="background:#111111; color:#FFFFFF; border-color:#111111;">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./uno-cards.js?v=4"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const U = window.UnoCards;
+      U.ensureDefs();
+
+      const fullDeck = U.createStandardDeck();
+      const uniqueDeck = U.getUniqueCardDesigns();
+      const backCard = {
+        id: 'uno-back',
+        color: 'wild',
+        value: 'back',
+        points: 0,
+        name: 'Mặt sau bài UNO',
+        desc: 'Mặt úp tiêu chuẩn cho xấp rút bài và bài trên tay đối thủ.',
+      };
+
+      const state = {
+        mode: 'unique',
+        filter: 'all',
+        allFlipped: false,
+        demoDiscard: fullDeck.find((c) => c.color === 'red' && c.value === '7'),
+        demoChosenColor: null,
+        demoHand: [],
+        selectedCardId: null,
+        last4Test: false,
+      };
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('is-show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('is-show'), 2200);
+      }
+
+      /* iOS Safari Zoom Lock (non-blocking 1-finger scroll) */
+      ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
+        document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+      });
+      let pinchHandler = null;
+      document.addEventListener('touchstart', (e) => {
+        if (e.touches.length >= 2 && !pinchHandler) {
+          pinchHandler = (ev) => ev.preventDefault();
+          document.addEventListener('touchmove', pinchHandler, { passive: false });
+        }
+      }, { passive: true });
+      const clearPinch = () => {
+        if (pinchHandler) {
+          document.removeEventListener('touchmove', pinchHandler);
+          pinchHandler = null;
+        }
+      };
+      document.addEventListener('touchend', clearPinch, { passive: true });
+      document.addEventListener('touchcancel', clearPinch, { passive: true });
+
+      /* Body Scroll Lock for Modal */
+      let scrollLockY = 0;
+      let modalTouchLock = null;
+      function lockBodyScroll(lock) {
+        if (lock) {
+          scrollLockY = window.scrollY;
+          document.documentElement.classList.add('modal-open');
+          document.body.classList.add('modal-open');
+          document.body.style.position = 'fixed';
+          document.body.style.top = `-${scrollLockY}px`;
+          document.body.style.left = '0';
+          document.body.style.right = '0';
+          document.body.style.width = '100%';
+          document.body.style.overflow = 'hidden';
+          modalTouchLock = (e) => {
+            if (!e.target.closest('.modal-body')) e.preventDefault();
+          };
+          document.addEventListener('touchmove', modalTouchLock, { passive: false });
+        } else {
+          document.documentElement.classList.remove('modal-open');
+          document.body.classList.remove('modal-open');
+          document.body.style.position = '';
+          document.body.style.top = '';
+          document.body.style.left = '';
+          document.body.style.right = '';
+          document.body.style.width = '';
+          document.body.style.overflow = '';
+          if (modalTouchLock) {
+            document.removeEventListener('touchmove', modalTouchLock);
+            modalTouchLock = null;
+          }
+          window.scrollTo(0, scrollLockY);
+        }
+      }
+
+      /* Demo Hand Logic */
+      function dealDemoHand() {
+        state.last4Test = false;
+        state.selectedCardId = null;
+        const pool = [...fullDeck];
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        state.demoDiscard = pool.find((c) => c.color !== 'wild');
+        state.demoChosenColor = null;
+        const remaining = pool.filter((c) => c.id !== state.demoDiscard.id);
+        // Ensure demo hand has at least 1 Wild/Action for visual fun
+        state.demoHand = U.sortHand(remaining.slice(0, 7));
+        renderDemo();
+      }
+
+      function isCardPlayableInDemo(card) {
+        if (state.demoHand.length === 1 && card.value === 'wild4') return false;
+        if (card.color === 'wild') return true;
+        const activeColor = state.demoChosenColor || state.demoDiscard.color;
+        return card.color === activeColor || card.value === state.demoDiscard.value;
+      }
+
+      function playDemoCard(card) {
+        if (state.demoHand.length === 1 && card.value === 'wild4') {
+          showToast('Cấm đánh +4 làm lá cuối — phải rút thêm 1 lá!');
+          return;
+        }
+        if (!isCardPlayableInDemo(card)) {
+          showToast('Lá này chưa khớp màu hoặc số với lá trên bàn.');
+          return;
+        }
+        state.demoHand = state.demoHand.filter((c) => c.id !== card.id);
+        state.demoDiscard = card;
+        state.selectedCardId = null;
+        if (card.color === 'wild') {
+          const pick = U.COLORS[Math.floor(Math.random() * U.COLORS.length)];
+          state.demoChosenColor = pick;
+          showToast(`Đã đánh ${card.name} → Chọn màu ${U.COLOR_META[pick].name}!`);
+        } else {
+          state.demoChosenColor = null;
+          showToast(`Đã đánh ${card.name}!`);
+        }
+        if (state.demoHand.length === 0) {
+          showToast('Hết bài! Đang chia tay bài mẫu mới...');
+          setTimeout(dealDemoHand, 900);
+        } else {
+          renderDemo();
+        }
+      }
+
+      function renderDemo() {
+        document.getElementById('demo-draw-pile').innerHTML = U.renderCardHTML(backCard, {
+          size: 'md',
+          faceDown: true,
+        });
+        document.getElementById('demo-discard-pile').innerHTML = U.renderCardHTML(state.demoDiscard, {
+          size: 'md',
+          interactive: false,
+          chosenColor: state.demoChosenColor,
+          animateIn: true,
+        });
+        const activeColorName = U.COLOR_META[state.demoChosenColor || state.demoDiscard.color].name;
+        document.getElementById('demo-discard-label').textContent = `Bàn: ${state.demoDiscard.name} (${activeColorName})`;
+
+        const handEl = document.getElementById('demo-hand');
+        const overlap = state.demoHand.length >= 8 ? '-30px' : '-20px';
+        handEl.style.setProperty('--uno-hand-overlap', overlap);
+
+        handEl.innerHTML = state.demoHand.map((card) => {
+          const lockedLast = state.demoHand.length === 1 && card.value === 'wild4';
+          const playable = isCardPlayableInDemo(card);
+          return U.renderCardHTML(card, {
+            size: 'md',
+            playable,
+            dimmed: !playable && !lockedLast,
+            lockedLast,
+            selected: state.selectedCardId === card.id,
+          });
+        }).join('');
+
+        // Bind draw click
+        const drawBtn = document.querySelector('#demo-draw-pile .uno-card');
+        drawBtn.onclick = () => {
+          const usedIds = new Set(state.demoHand.map((c) => c.id));
+          usedIds.add(state.demoDiscard.id);
+          const avail = fullDeck.filter((c) => !usedIds.has(c.id));
+          if (!avail.length) return;
+          const drawn = avail[Math.floor(Math.random() * avail.length)];
+          state.demoHand = U.sortHand([...state.demoHand, drawn]);
+          state.selectedCardId = null;
+          showToast(`Đã rút ${drawn.name}`);
+          renderDemo();
+        };
+
+        // Bind 2-tap & swipe-up on hand cards
+        handEl.querySelectorAll('.uno-card').forEach((btn) => {
+          const card = state.demoHand.find((c) => c.id === btn.dataset.cardId);
+          if (!card) return;
+
+          let startY = null;
+          btn.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) startY = e.touches[0].clientY;
+          }, { passive: true });
+          btn.addEventListener('touchend', (e) => {
+            if (startY !== null && e.changedTouches.length === 1) {
+              const dy = startY - e.changedTouches[0].clientY;
+              startY = null;
+              if (dy > 38) {
+                e.preventDefault();
+                playDemoCard(card);
+              }
+            }
+          });
+
+          btn.addEventListener('click', () => {
+            if (state.demoHand.length === 1 && card.value === 'wild4') {
+              showToast('Khóa đánh cuối: hãy bấm vào Xấp rút bên trên để rút 1 lá!');
+              return;
+            }
+            if (!isCardPlayableInDemo(card)) {
+              showToast('Lá chưa khớp màu/số — chọn lá đang nổi lên hoặc rút bài.');
+              return;
+            }
+            if (state.selectedCardId === card.id) {
+              playDemoCard(card);
+            } else {
+              state.selectedCardId = card.id;
+              renderDemo();
+            }
+          });
+        });
+      }
+
+      /* Complete Deck Grid */
+      function getFilteredCards() {
+        const source = state.mode === 'unique' ? [...uniqueDeck, backCard] : [...fullDeck];
+        if (state.filter === 'all') return source;
+        if (state.filter === 'back') return [backCard];
+        return source.filter((c) => c.value !== 'back' && c.color === state.filter);
+      }
+
+      function renderDeckGrid() {
+        const list = getFilteredCards();
+        document.getElementById('visible-count').textContent = `${list.length} lá`;
+        const grid = document.getElementById('deck-grid');
+
+        grid.innerHTML = list.map((card) => {
+          const isBack = card.value === 'back';
+          const copyTag = state.mode === 'full108' && !isBack ? ` · #${card.serial}` : '';
+          const ptsTag = isBack ? 'Mặt úp' : `${card.points} điểm`;
+          return `
+            <div class="card-tile">
+              ${U.renderCardHTML(card, {
+                size: 'md',
+                flippable: !isBack,
+                flipped: !isBack && state.allFlipped,
+                faceDown: isBack,
+              })}
+              <div class="card-meta">
+                <div>${card.name}</div>
+                <div class="card-pts tabular-nums">${ptsTag}${copyTag}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('.uno-card').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.cardId;
+            const found = id === 'uno-back'
+              ? backCard
+              : (fullDeck.find((c) => c.id === id) || uniqueDeck.find((c) => c.id === id));
+            if (found) openInspectModal(found);
+          });
+        });
+      }
+
+      /* Inspect Modal */
+      let inspectingCard = null;
+      let modalFlipped = false;
+      function openInspectModal(card) {
+        inspectingCard = card;
+        modalFlipped = false;
+        const isBack = card.value === 'back';
+        document.getElementById('modal-title').textContent = card.name;
+        document.getElementById('modal-sub').textContent = isBack
+          ? 'Thiết kế mặt sau bộ bài UNO'
+          : `${U.COLOR_META[card.color].name} · ${card.points} điểm (Giải đấu)`;
+        document.getElementById('modal-desc').textContent = card.desc;
+        document.getElementById('modal-flip').style.display = isBack ? 'none' : 'inline-flex';
+        document.getElementById('modal-card-slot').innerHTML = U.renderCardHTML(card, {
+          size: 'xl',
+          flippable: !isBack,
+          faceDown: isBack,
+          interactive: false,
+        });
+        document.getElementById('inspect-modal').classList.add('is-open');
+        lockBodyScroll(true);
+      }
+
+      function closeInspectModal() {
+        document.getElementById('inspect-modal').classList.remove('is-open');
+        lockBodyScroll(false);
+      }
+
+      document.getElementById('modal-close').onclick = closeInspectModal;
+      document.getElementById('modal-ok').onclick = closeInspectModal;
+      document.getElementById('inspect-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'inspect-modal') closeInspectModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.getElementById('inspect-modal').classList.contains('is-open')) {
+          closeInspectModal();
+        }
+      });
+      document.getElementById('modal-flip').onclick = () => {
+        modalFlipped = !modalFlipped;
+        const cardEl = document.querySelector('#modal-card-slot .uno-card-3d');
+        if (cardEl) cardEl.classList.toggle('is-flipped', modalFlipped);
+      };
+
+      /* Controls */
+      document.querySelectorAll('.seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          document.querySelectorAll('.seg-btn').forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-selected', String(active));
+          });
+          renderDeckGrid();
+        });
+      });
+
+      document.querySelectorAll('#color-filters .chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          state.filter = chip.dataset.filter;
+          document.querySelectorAll('#color-filters .chip').forEach((c) => {
+            c.classList.toggle('is-active', c === chip);
+          });
+          renderDeckGrid();
+        });
+      });
+
+      document.getElementById('btn-flip-all').onclick = () => {
+        state.allFlipped = !state.allFlipped;
+        document.getElementById('btn-flip-all').innerHTML = `
+          <svg width="16" height="16"><use href="#icon-flip"/></svg>
+          ${state.allFlipped ? 'Hiện lại mặt trước' : 'Lật tất cả mặt sau'}
+        `;
+        renderDeckGrid();
+      };
+
+      document.getElementById('btn-deal-demo').onclick = dealDemoHand;
+
+      document.getElementById('btn-toggle-last4').onclick = () => {
+        state.last4Test = !state.last4Test;
+        if (state.last4Test) {
+          state.demoHand = [fullDeck.find((c) => c.value === 'wild4')];
+          state.selectedCardId = null;
+          showToast('Minh họa luật: Chỉ còn 1 lá +4 → bị khóa, bắt buộc rút bài!');
+          renderDemo();
+        } else {
+          dealDemoHand();
+        }
+      };
+
+      dealDemoHand();
+      renderDeckGrid();
+    })();
+  </script>
+</body>
+</html>

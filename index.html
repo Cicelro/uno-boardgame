@@ -1,0 +1,2046 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="UNO" />
+  <title>UNO Boardgame — Solo AI, Pass &amp; Play &amp; Online</title>
+
+  <link rel="icon" type="image/svg+xml" href="./icon-192.svg?v=4" />
+  <link rel="apple-touch-icon" href="./icon-192.svg?v=4" />
+  <link rel="manifest" href="./manifest.webmanifest?v=4" />
+
+  <!-- Non-blocking Be Vietnam Pro font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" media="print" onload="this.media='all'" />
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" />
+  </noscript>
+
+  <link rel="stylesheet" href="./uno-cards.css?v=4" />
+  <link rel="stylesheet" href="./uno-vfx.css?v=4" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :root {
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --ink: #111111;
+      --muted: #64748B;
+      --line: #E2E8F0;
+      --line-strong: #CBD5E1;
+      --soft: #F1F5F9;
+      --red: #FF2E4C;
+      --yellow: #FFD000;
+      --green: #1EC95B;
+      --blue: #1C88FF;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-text-size-adjust: 100%;
+      touch-action: pan-x pan-y;
+      overflow-x: clip;
+      min-height: 100dvh;
+    }
+
+    html.modal-open, body.modal-open { overscroll-behavior: none; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-zoom-tap { touch-action: pan-y; }
+    .hidden { display: none !important; }
+
+    input, select, textarea {
+      font-family: inherit;
+      font-size: 16px;
+      color: var(--ink);
+    }
+    @media (min-width: 640px) {
+      input, select, textarea { font-size: 14px; }
+    }
+
+    /* Comic Avatar Image (Nối Từ pack) */
+    .uno-av-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    /* Buttons (Mobbin Light + >= 44px touch targets) */
+    .btn {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: transform 120ms ease, background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #111111; color: #FFFFFF; border-color: #111111; }
+    .btn-danger { background: #FFF1F2; color: #E11D48; border-color: #FECDD3; }
+    .btn-uno {
+      background: #FF2E4C;
+      color: #FFD400;
+      border: 2.5px solid #111827;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      box-shadow: 0 3px 0 #111827;
+    }
+    .btn-icon {
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      flex-shrink: 0;
+    }
+
+    /* Minimal 3-color Sync LED Dot (Rule 03) */
+    .sync-led {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+    .sync-led.led-synced { background: #10B981; }
+    .sync-led.led-syncing { background: #FBBF24; animation: led-pulse 1.2s ease-in-out infinite; }
+    .sync-led.led-offline { background: #F43F5E; }
+    @keyframes led-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    /* Shared Top Header */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+      padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+    }
+    .container { max-width: 720px; margin: 0 auto; width: 100%; }
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: #181828;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 13px;
+      color: #FFD400;
+      border: 1px solid var(--line);
+      flex-shrink: 0;
+      letter-spacing: -0.04em;
+    }
+    .brand-title { font-size: 16px; font-weight: 900; line-height: 1.15; margin: 0; }
+    .brand-sub { font-size: 11.5px; color: var(--muted); margin: 1px 0 0; }
+
+    .header-actions { display: flex; align-items: center; gap: 6px; }
+    .profile-chip {
+      min-height: 44px;
+      padding: 0 11px 0 6px;
+      border-radius: 9999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 120ms ease;
+      max-width: 152px;
+    }
+    .profile-chip:active { transform: scale(0.97); }
+    .profile-chip-av {
+      width: 32px;
+      height: 32px;
+      border-radius: 9999px;
+      padding: 2px;
+      border: 1.5px solid #111827;
+      background: #FEF08A;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .profile-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Home Screen */
+    .home-main {
+      padding: 16px 14px max(28px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .resume-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      border-radius: 16px;
+      padding: 12px 14px;
+    }
+    .mode-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    @media (min-width: 600px) {
+      .mode-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    .mode-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 15px 14px;
+      text-align: left;
+      cursor: pointer;
+      font: inherit;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: transform 120ms ease, border-color 140ms ease, background 140ms ease;
+    }
+    @media (min-width: 600px) {
+      .mode-card { flex-direction: column; align-items: flex-start; gap: 10px; }
+    }
+    .mode-card:hover { border-color: var(--line-strong); background: #FCFDFF; }
+    .mode-card:active { transform: scale(0.98); }
+    .mode-badge {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      padding: 5px;
+      flex-shrink: 0;
+      border: 1.5px solid #111827;
+    }
+    .mode-card h2 { margin: 0; font-size: 15px; font-weight: 800; color: var(--ink); }
+    .mode-card p { margin: 3px 0 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+    .join-row { display: flex; gap: 8px; align-items: center; }
+    .input-field {
+      width: 100%;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      outline: none;
+      transition: border-color 140ms ease;
+    }
+    .input-field:focus { border-color: #111111; }
+    .code-input {
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .stat-cell {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 9px 8px;
+      text-align: center;
+    }
+    .stat-num { font-size: 18px; font-weight: 900; line-height: 1.1; }
+    .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 3px; font-weight: 600; }
+
+    .studio-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .studio-link {
+      flex: 1;
+      min-width: 140px;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    /* Online Waiting Lobby — Bright & Compact Nối Từ Style */
+    .room-code-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 9px 10px;
+      border-radius: 16px;
+      background: #FEF9C3;
+      border: 1.5px solid #111827;
+    }
+    .room-code-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .lobby-mini-fan {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .lobby-mini-card {
+      width: 17px;
+      height: 24px;
+      border-radius: 4px;
+      border: 1.5px solid #111827;
+      display: grid;
+      place-items: center;
+      font-size: 8.5px;
+      font-weight: 900;
+      color: #FFFFFF;
+      margin-left: -6px;
+    }
+    .lobby-mini-card:first-child { margin-left: 0; }
+    .room-code-value {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      line-height: 1;
+      color: #111111;
+      white-space: nowrap;
+    }
+    @media (min-width: 640px) {
+      .room-code-value { font-size: 22px; letter-spacing: 0.14em; }
+    }
+    .room-code-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .qr-wrap {
+      padding: 10px;
+      border-radius: 14px;
+      border: 1.5px solid var(--line-strong);
+      background: #FFFFFF;
+      display: flex;
+      justify-content: center;
+    }
+
+    /* Compact 2-Column Bright Seat Grid (Nối Từ Style) */
+    .lobby-seat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .lobby-char-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 8px;
+      min-height: 58px;
+      border-radius: 14px;
+      border: 1.5px solid var(--line-strong);
+      background: #FFFFFF;
+      transition: transform 140ms ease;
+    }
+    .lobby-char-card.is-me {
+      border-color: #111827;
+      background: #E0F2FE;
+      cursor: pointer;
+    }
+    .lobby-char-card.is-me:active { transform: scale(0.98); }
+    .lobby-av-stage {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: var(--char-bg, #FEF08A);
+      border: 1.5px solid #111827;
+      padding: 2px;
+      flex-shrink: 0;
+      animation: lobby-av-bob 2.8s ease-in-out infinite;
+    }
+    @keyframes lobby-av-bob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2.5px); }
+    }
+    .lobby-crown {
+      position: absolute;
+      top: -10px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 13px;
+      line-height: 1;
+    }
+    .lobby-char-info { min-width: 0; flex: 1; }
+    .lobby-char-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: #111111;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.2;
+    }
+    .lobby-char-sub {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .lobby-kick-x {
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      border: 1px solid var(--line-strong);
+      background: #FFFFFF;
+      color: #E11D48;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+    }
+    .lobby-empty-slot {
+      border-radius: 14px;
+      border: 1.5px dashed var(--line-strong);
+      background: var(--bg);
+      padding: 8px 10px;
+      min-height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* Mascot Add-Bot Strip (Nối Từ Style) */
+    .bot-add-btns {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .bot-add-btn {
+      min-height: 40px;
+      padding: 4px 8px;
+      border-radius: 11px;
+      border: 1.5px solid var(--line-strong);
+      background: var(--bg);
+      color: #111111;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .bot-add-btn:active { transform: scale(0.97); }
+    .bot-add-btn img { width: 22px; height: 22px; object-fit: contain; }
+
+    .btn-sunny {
+      background: #FFD000;
+      color: #111827;
+      border: 2px solid #111827;
+      box-shadow: 0 3px 0 #111827;
+      font-weight: 900;
+    }
+    .btn-sunny:disabled { background: #E2E8F0; color: #64748B; border-color: #CBD5E1; box-shadow: none; }
+
+    .lobby-rule-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .rule-chip-btn {
+      min-height: 36px;
+      padding: 0 11px;
+      border-radius: 9999px;
+      border: 1.5px solid var(--line-strong);
+      background: #FFFFFF;
+      color: var(--ink);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .rule-chip-btn.is-on {
+      background: #FEF9C3;
+      color: #111827;
+      border-color: #111827;
+    }
+    .rule-chip-btn:disabled { cursor: default; opacity: 0.9; }
+
+    /* Microphone Voice Button States */
+    .btn-mic.is-recording {
+      background: #FF2E4C !important;
+      color: #FFFFFF !important;
+      border-color: #111827 !important;
+      box-shadow: 0 0 0 4px rgba(255, 46, 76, 0.28);
+      animation: catch-pulse 850ms ease-in-out infinite;
+    }
+    .voice-live-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 9999px;
+      background: #FFF1F2;
+      border: 1.5px solid #FF2E4C;
+      color: #BE123C;
+      font-size: 12px;
+      font-weight: 800;
+      max-width: 820px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .seat-list { display: flex; flex-direction: column; gap: 8px; }
+    .seat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 13px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+    }
+    .seat-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .seat-av {
+      width: 40px; height: 40px; border-radius: 9999px;
+      background: #FFFFFF; border: 2px solid #111827;
+      padding: 3px; overflow: hidden; flex-shrink: 0;
+    }
+    .badge-tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 9999px;
+      font-size: 11px; font-weight: 800;
+      background: #FFFFFF; border: 1px solid var(--line); color: var(--muted);
+    }
+
+    /* ========================================================================
+       REDESIGNED CIRCULAR TABLETOP VIEW (Big Cards, Ring Seating, Drag & Chat)
+       ======================================================================== */
+    .game-shell {
+      height: 100dvh;
+      max-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: var(--bg);
+    }
+    .game-topbar {
+      flex-shrink: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      z-index: 35;
+    }
+    .game-top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .game-title-pill {
+      font-size: 13px;
+      font-weight: 900;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .game-sub-pill {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Circular / Oval Ring Tabletop Stage */
+    .ring-stage {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: visible;
+    }
+
+    /* Central Tactile Oval Tabletop */
+    .table-oval {
+      position: relative;
+      width: min(350px, 88vw);
+      height: min(246px, 54%);
+      min-height: 194px;
+      margin-top: 66px;
+      border-radius: 9999px;
+      background: radial-gradient(ellipse at 50% 42%, #FFFFFF 0%, var(--table-tint, #F1F5F9) 100%);
+      border: 3px solid var(--ring-border, #CBD5E1);
+      box-shadow:
+        inset 0 0 0 5px rgba(255, 255, 255, 0.85),
+        0 12px 30px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: border-color 280ms ease, background 280ms ease, box-shadow 220ms ease;
+    }
+    @media (min-width: 640px) {
+      .table-oval {
+        width: min(560px, 70vw);
+        height: min(310px, 60%);
+        min-height: 242px;
+        margin-top: 46px;
+      }
+    }
+
+    /* Animated Orbit Ring + 4 Clear Directional Arrows around the Oval Table */
+    .table-orbit-svg {
+      position: absolute;
+      inset: 7px;
+      width: calc(100% - 14px);
+      height: calc(100% - 14px);
+      pointer-events: none;
+      opacity: 0.45;
+    }
+    .table-orbit-path {
+      fill: none;
+      stroke: var(--ring-border, #94A3B8);
+      stroke-width: 2.5;
+      stroke-dasharray: 10 10;
+      stroke-linecap: round;
+      animation: uno-dash-cw 12s linear infinite;
+    }
+    .table-oval.is-ccw .table-orbit-path {
+      animation: uno-dash-ccw 12s linear infinite;
+    }
+    @keyframes uno-dash-cw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -120; } }
+    @keyframes uno-dash-ccw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 120; } }
+
+    .orbit-arrow {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 2px solid #111827;
+      color: var(--ring-border, #FF2E4C);
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      z-index: 9;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+      animation: orbit-pulse-cw 1.5s ease-in-out infinite;
+      transition: transform 320ms cubic-bezier(0.22, 1.3, 0.36, 1), color 220ms ease;
+    }
+    .orbit-arrow svg { width: 16px; height: 16px; display: block; }
+    .orbit-arrow-left   { left: -14px; top: 50%; transform: translateY(-50%) rotate(270deg); animation-delay: 0s; }
+    .orbit-arrow-top    { top: -14px; left: 50%; transform: translateX(-50%) rotate(0deg); animation-delay: 0.35s; }
+    .orbit-arrow-right  { right: -14px; top: 50%; transform: translateY(-50%) rotate(90deg); animation-delay: 0.7s; }
+
+    /* Flip arrows 180deg & reverse sequential wave when Reverse (CCW: Right -> Top -> Left) */
+    .table-oval.is-ccw .orbit-arrow-right  { transform: translateY(-50%) rotate(270deg); animation-delay: 0s; }
+    .table-oval.is-ccw .orbit-arrow-top    { transform: translateX(-50%) rotate(180deg); animation-delay: 0.35s; }
+    .table-oval.is-ccw .orbit-arrow-left   { transform: translateY(-50%) rotate(90deg); animation-delay: 0.7s; }
+
+    @keyframes orbit-pulse-cw {
+      0%, 100% { opacity: 0.58; filter: brightness(0.96); }
+      35% { opacity: 1; filter: brightness(1.12); box-shadow: 0 0 0 4px rgba(255, 208, 0, 0.45); }
+    }
+
+    /* Prominent Global Catch-UNO Action Banner */
+    .catch-uno-banner {
+      max-width: 820px;
+      width: 100%;
+      margin: 2px auto 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 13px;
+      background: #FFF1F2;
+      border: 2px solid #FF2E4C;
+    }
+    .my-count-pill {
+      position: absolute;
+      right: -6px;
+      bottom: -5px;
+      min-width: 22px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 9999px;
+      background: #111827;
+      color: #FFFFFF;
+      border: 2px solid #FFFFFF;
+      font-size: 10.5px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .my-count-pill.is-one { background: #FF2E4C; color: #FFD400; animation: catch-pulse 850ms ease-in-out infinite; }
+    .my-count-badge-inline {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: var(--soft);
+      border: 1px solid var(--line-strong);
+      font-size: 11px;
+      font-weight: 800;
+      color: #111111;
+      margin-left: 4px;
+    }
+
+    /* Magnetic Drop-Zone Highlight while Dragging Card */
+    .table-oval.is-drop-active {
+      border-color: #1EC95B !important;
+      box-shadow:
+        inset 0 0 0 6px rgba(30, 201, 91, 0.16),
+        0 0 0 6px rgba(30, 201, 91, 0.2),
+        0 16px 32px rgba(15, 23, 42, 0.12);
+    }
+    .table-oval.is-drop-jumpin {
+      border-color: #7C3AED !important;
+      box-shadow:
+        inset 0 0 0 6px rgba(124, 58, 237, 0.16),
+        0 0 0 6px rgba(250, 204, 21, 0.35);
+    }
+
+    .drop-hint-badge {
+      position: absolute;
+      top: -15px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 4px 12px;
+      border-radius: 9999px;
+      background: #111827;
+      color: #FFD400;
+      border: 2px solid #FFFFFF;
+      font-size: 11.5px;
+      font-weight: 900;
+      white-space: nowrap;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    /* Status Pills on Bottom Rim of Oval Table (keeps top & side seats 100% clear!) */
+    .arena-pills {
+      position: absolute;
+      bottom: -15px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 8;
+      white-space: nowrap;
+    }
+    .color-pill, .dir-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 1.5px solid #111827;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #111111;
+    }
+    .color-dot { width: 10px; height: 10px; border-radius: 9999px; border: 1px solid rgba(0,0,0,0.2); }
+
+    /* Big Tactile Center Card Piles */
+    .piles-row {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      padding-top: 6px;
+    }
+    .piles-row .uno-card { --uno-card-w: 94px; }
+    @media (min-width: 640px) {
+      .piles-row { gap: 38px; }
+      .piles-row .uno-card { --uno-card-w: 118px; }
+    }
+    @media (max-height: 700px) {
+      .piles-row .uno-card { --uno-card-w: 84px; }
+      .table-oval { min-height: 174px; margin-top: 28px; }
+    }
+
+    .pile-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      position: relative;
+    }
+    /* Physical Deck Stack Depth Illusion */
+    .draw-stack-wrap {
+      position: relative;
+    }
+    .draw-stack-wrap::before,
+    .draw-stack-wrap::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 11%;
+      background: #FFFFFF;
+      border: 1.5px solid #CBD5E1;
+      pointer-events: none;
+    }
+    .draw-stack-wrap::before { transform: translate(-4px, 4px); z-index: 0; }
+    .draw-stack-wrap::after { transform: translate(-2px, 2px); z-index: 1; }
+    .draw-stack-wrap > * { position: relative; z-index: 2; }
+
+    .pile-count-badge {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #334155;
+      background: rgba(255, 255, 255, 0.9);
+      padding: 2px 8px;
+      border-radius: 9999px;
+      border: 1px solid var(--line);
+    }
+
+    .stack-banner {
+      position: relative;
+      z-index: 8;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 9999px;
+      background: #111827;
+      color: #FFD400;
+      border: 2px solid #FFFFFF;
+      font-size: 12px;
+      font-weight: 900;
+      animation: catch-pulse 950ms ease-in-out infinite;
+    }
+    @keyframes catch-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+    /* Circular Ring Opponent Seats */
+    .ring-seats-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 12;
+    }
+    .ring-seat {
+      position: absolute;
+      left: var(--sx, 50%);
+      top: var(--sy, 12%);
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      width: 90px;
+      transition: transform 200ms ease;
+    }
+    @media (min-width: 640px) {
+      .ring-seat { width: 112px; }
+    }
+
+    .ring-av-wrap {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      border-radius: 9999px;
+      background: var(--av-bg, #FEF08A);
+      border: 2.5px solid #111827;
+      padding: 4px;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+      transition: transform 200ms cubic-bezier(0.22, 1.3, 0.36, 1), box-shadow 200ms ease;
+    }
+    @media (min-width: 640px) {
+      .ring-av-wrap { width: 66px; height: 66px; padding: 5px; }
+    }
+    .ring-seat.is-turn .ring-av-wrap {
+      transform: scale(1.1);
+      border-color: #111827;
+      box-shadow: 0 0 0 4px #FFD000, 0 0 0 6.5px #111827, 0 8px 18px rgba(15, 23, 42, 0.2);
+    }
+
+    .ring-turn-arrow {
+      position: absolute;
+      top: -15px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      line-height: 1;
+      color: #FF2E4C;
+      font-weight: 900;
+      animation: bounce-arrow 700ms ease-in-out infinite;
+    }
+    @keyframes bounce-arrow { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 4px); } }
+
+    .ring-count-pill {
+      position: absolute;
+      right: -8px;
+      bottom: -4px;
+      min-width: 24px;
+      height: 22px;
+      padding: 0 5px;
+      border-radius: 9999px;
+      background: #111827;
+      color: #FFFFFF;
+      border: 2px solid #FFFFFF;
+      font-size: 11px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ring-count-pill.is-one {
+      background: #FF2E4C;
+      color: #FFD400;
+      animation: catch-pulse 850ms ease-in-out infinite;
+    }
+
+    .ring-uno-chip {
+      position: absolute;
+      left: -10px;
+      top: -4px;
+      padding: 1px 6px;
+      border-radius: 9999px;
+      background: #FF2E4C;
+      color: #FFD400;
+      border: 1.5px solid #111827;
+      font-size: 9.5px;
+      font-weight: 900;
+    }
+
+    .ring-name-tag {
+      background: rgba(255, 255, 255, 0.94);
+      border: 1.5px solid var(--line-strong);
+      border-radius: 9999px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #111111;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+    }
+    .ring-seat.is-turn .ring-name-tag {
+      background: #111827;
+      color: #FFD400;
+      border-color: #111827;
+    }
+
+    .ring-timer-track {
+      width: 56px;
+      height: 4px;
+      border-radius: 9999px;
+      background: #E2E8F0;
+      overflow: hidden;
+    }
+    .ring-timer-fill {
+      height: 100%;
+      background: #FF2E4C;
+      transition: width 250ms linear;
+    }
+
+    .opp-catch-btn {
+      min-height: 28px;
+      padding: 0 8px;
+      border-radius: 9999px;
+      border: 2px solid #111827;
+      background: #FF2E4C;
+      color: #FFFFFF;
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 900;
+      cursor: pointer;
+      white-space: nowrap;
+      animation: catch-pulse 800ms ease-in-out infinite;
+    }
+
+    /* ========================================================================
+       BOTTOM PLAYER DOCK (Bigger Hand + My Seat + Sticker & Chat Controls)
+       ======================================================================== */
+    .player-dock {
+      flex-shrink: 0;
+      background: var(--surface);
+      border-top: 1.5px solid var(--line);
+      padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      position: relative;
+      z-index: 25;
+    }
+
+    .turn-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      max-width: 820px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .my-seat-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .my-av-circle {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      border: 2.5px solid #111827;
+      background: #FEF08A;
+      padding: 3px;
+      flex-shrink: 0;
+      transition: box-shadow 200ms ease, transform 200ms ease;
+    }
+    .my-av-circle.is-my-turn {
+      box-shadow: 0 0 0 3px #FFD000, 0 0 0 5px #111827;
+      transform: scale(1.05);
+    }
+    .turn-status-col { min-width: 0; }
+    .turn-status-main {
+      font-size: 13px;
+      font-weight: 900;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .turn-status-hint {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .turn-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    /* Drawn Card Prompt Bar */
+    .drawn-prompt-bar {
+      max-width: 820px;
+      width: 100%;
+      margin: 2px auto 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 12px;
+      background: #EFF6FF;
+      border: 1.5px solid #93C5FD;
+    }
+
+    /* Sticker Drawer (Nối Từ Comic Stickers) */
+    .sticker-drawer {
+      max-width: 820px;
+      width: 100%;
+      margin: 2px auto 0;
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      padding: 6px 8px;
+      border-radius: 14px;
+      background: var(--bg);
+      border: 1.5px solid var(--line);
+      scrollbar-width: none;
+    }
+    .sticker-drawer::-webkit-scrollbar { display: none; }
+    .sticker-pick {
+      flex: 0 0 auto;
+      width: 62px;
+      padding: 4px;
+      border-radius: 12px;
+      border: 1.5px solid var(--line);
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      cursor: pointer;
+      transition: transform 120ms ease, border-color 120ms ease;
+    }
+    .sticker-pick:active { transform: scale(0.93); }
+    .sticker-pick:hover { border-color: #111827; }
+    .sticker-pick img { width: 42px; height: 38px; object-fit: contain; display: block; }
+    .sticker-pick span {
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #334155;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 56px;
+    }
+
+    /* Compact Chat Panel */
+    .chat-panel {
+      max-width: 820px;
+      width: 100%;
+      margin: 2px auto 0;
+      background: var(--bg);
+      border: 1.5px solid var(--line);
+      border-radius: 14px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .chat-quick-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .chat-quick-row::-webkit-scrollbar { display: none; }
+    .chat-quick-chip {
+      flex: 0 0 auto;
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: 9999px;
+      border: 1px solid var(--line-strong);
+      background: #FFFFFF;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #111111;
+      cursor: pointer;
+    }
+    .chat-quick-chip:active { transform: scale(0.96); }
+    .chat-log-mini {
+      max-height: 76px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 12px;
+      color: #334155;
+      padding: 2px 2px;
+    }
+    .chat-input-row { display: flex; gap: 6px; align-items: center; }
+
+    /* Bigger Tactile Player Hand Tray */
+    .hand-scroll {
+      padding: 24px 16px 6px !important;
+      min-height: 158px;
+      max-width: 900px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .hand-scroll .uno-card { --uno-card-w: 94px; }
+    @media (min-width: 640px) {
+      .hand-scroll { padding: 28px 20px 8px !important; min-height: 192px; }
+      .hand-scroll .uno-card { --uno-card-w: 114px; }
+    }
+    @media (max-height: 700px) {
+      .hand-scroll { padding: 20px 12px 4px !important; min-height: 138px; }
+      .hand-scroll .uno-card { --uno-card-w: 84px; }
+    }
+
+    /* Modals & Bottom Sheets (Flex single-scroll per Rule 01) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 10px;
+    }
+    @media (min-width: 640px) {
+      .modal-backdrop { align-items: center; }
+    }
+    .modal-backdrop.is-open { display: flex; }
+    .modal-sheet {
+      width: 100%;
+      max-width: 460px;
+      max-height: 92dvh;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      flex-shrink: 0;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .modal-header h3 { margin: 0; font-size: 16px; font-weight: 800; }
+    .modal-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-footer {
+      flex-shrink: 0;
+      padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line);
+      display: flex;
+      gap: 8px;
+    }
+    .modal-footer .btn { flex: 1; }
+
+    /* Setup & Profile Controls */
+    .field-label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+    .seg-bar {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 4px;
+      background: var(--soft);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+    }
+    .seg-item {
+      min-height: 40px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .seg-item.is-active {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 12px;
+      border-radius: 13px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+    }
+    .switch-btn {
+      width: 50px;
+      height: 30px;
+      border-radius: 9999px;
+      border: 1px solid var(--line-strong);
+      background: #CBD5E1;
+      position: relative;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 160ms ease;
+    }
+    .switch-btn::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      transition: transform 160ms ease;
+    }
+    .switch-btn.is-on { background: #111111; border-color: #111111; }
+    .switch-btn.is-on::after { transform: translateX(20px); }
+
+    .avatar-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .av-pick {
+      padding: 6px 4px;
+      border-radius: 14px;
+      border: 2px solid var(--line);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .av-pick.is-active {
+      border-color: #111827;
+      background: #FFFBEB;
+      box-shadow: 0 0 0 2px #FFD000;
+    }
+    .av-pick-thumb {
+      width: 50px;
+      height: 50px;
+      border-radius: 9999px;
+      padding: 4px;
+      border: 1.5px solid #111827;
+      overflow: hidden;
+    }
+    .av-pick-name {
+      font-size: 10px;
+      font-weight: 800;
+      color: #334155;
+      text-align: center;
+      line-height: 1.15;
+    }
+
+    /* Wild Color Picker 4 Quadrants */
+    .wild-color-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .wild-color-btn {
+      min-height: 76px;
+      border-radius: 16px;
+      border: 2.5px solid #111827;
+      font: inherit;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: transform 120ms ease;
+    }
+    .wild-color-btn:active { transform: scale(0.96); }
+
+    /* Pass & Play Privacy Curtain */
+    .pass-curtain {
+      position: fixed;
+      inset: 0;
+      z-index: 88;
+      background: #F8FAFC;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      gap: 16px;
+    }
+    .pass-curtain.is-open { display: flex; }
+    .curtain-card {
+      width: 100%;
+      max-width: 360px;
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 26px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .curtain-av {
+      width: 84px;
+      height: 84px;
+      border-radius: 9999px;
+      background: #FEF08A;
+      border: 3px solid #111827;
+      padding: 6px;
+      overflow: hidden;
+    }
+
+    /* Rules List */
+    .rule-item {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .rule-item strong { display: block; margin-bottom: 2px; color: var(--ink); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translate(-50%, 16px);
+      background: #111827;
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 200ms ease;
+      z-index: 130;
+      max-width: calc(100vw - 28px);
+      text-align: center;
+    }
+    .toast.is-show { opacity: 1; transform: translate(-50%, 0); }
+  </style>
+</head>
+<body>
+  <!-- Internal SVG Icon Sprite (Zero external icon CDN) -->
+  <svg class="hidden" aria-hidden="true">
+    <symbol id="icon-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+    </symbol>
+    <symbol id="icon-vol-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+    </symbol>
+    <symbol id="icon-vol-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>
+    </symbol>
+    <symbol id="icon-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/>
+    </symbol>
+    <symbol id="icon-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m15 18-6-6 6-6"/>
+    </symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <path d="M18 6 6 18M6 6l12 12"/>
+    </symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+    </symbol>
+    <symbol id="icon-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+    </symbol>
+    <symbol id="icon-smile" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>
+    </symbol>
+    <symbol id="icon-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+    </symbol>
+    <symbol id="icon-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>
+    </symbol>
+    <symbol id="icon-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>
+    </symbol>
+    <symbol id="icon-arrow-dir" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M5 10h9V6l7 6-7 6v-4H5z"/>
+    </symbol>
+    <symbol id="icon-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+    </symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <path d="M12 5v14M5 12h14"/>
+    </symbol>
+    <symbol id="icon-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>
+    </symbol>
+  </svg>
+
+  <!-- ==================== VIEW 1: HOME HUB ==================== -->
+  <div id="view-home">
+    <header class="app-header">
+      <div class="container header-row">
+        <div class="brand">
+          <div class="brand-logo">UNO</div>
+          <div>
+            <h1 class="brand-title">UNO</h1>
+          </div>
+        </div>
+        <div class="header-actions no-zoom-tap">
+          <button type="button" class="profile-chip" id="btn-open-profile" aria-label="Hồ sơ người chơi">
+            <span id="home-avatar" class="profile-chip-av"></span>
+            <span id="home-name" class="profile-chip-name">Bạn</span>
+          </button>
+          <button type="button" class="btn btn-icon" id="btn-home-sound" aria-label="Bật tắt âm thanh"></button>
+          <button type="button" class="btn btn-icon" id="btn-home-rules" aria-label="Luật chơi">
+            <svg width="19" height="19"><use href="#icon-book"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container home-main">
+      <!-- Unfinished Offline Game Resume Banner -->
+      <div id="resume-offline-box" class="resume-banner hidden">
+        <div style="min-width:0;">
+          <div style="font-size:13.5px;font-weight:800;">Tiếp tục ván đang chơi dở</div>
+          <div id="resume-offline-sub" style="font-size:12px;color:#92400E;margin-top:2px;"></div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button type="button" class="btn btn-primary" id="btn-resume-offline">Chơi tiếp</button>
+          <button type="button" class="btn btn-icon" id="btn-discard-offline" aria-label="Xoá ván dở">
+            <svg width="17" height="17"><use href="#icon-trash"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Recent Online Room Reconnect Banner -->
+      <div id="resume-online-box" class="resume-banner hidden" style="background:#EFF6FF;border-color:#BFDBFE;">
+        <div style="min-width:0;">
+          <div style="font-size:13.5px;font-weight:800;">Phòng Online đang mở</div>
+          <div id="resume-online-sub" class="tabular-nums" style="font-size:12px;color:#1D4ED8;margin-top:2px;"></div>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-resume-online">Vào lại</button>
+      </div>
+
+      <!-- 3 Game Mode Cards (Clean & Concise) -->
+      <section class="mode-grid" aria-label="Chọn chế độ chơi">
+        <button type="button" class="mode-card" data-open-setup="solo">
+          <div class="mode-badge" style="background:#FEF3C7;">
+            <img src="./assets/mascots/bot-cao-tinh-ranh.webp" alt="Bot Cáo" class="uno-av-img" />
+          </div>
+          <div>
+            <h2>Solo AI</h2>
+            <p>2–6 người · Bot Dễ / Khó</p>
+          </div>
+        </button>
+
+        <button type="button" class="mode-card" data-open-setup="pass_play">
+          <div class="mode-badge" style="background:#DCFCE7;">
+            <img src="./assets/avatars/av-03.webp" alt="Mèo Hoàng Thượng" class="uno-av-img" />
+          </div>
+          <div>
+            <h2>Pass &amp; Play</h2>
+            <p>Chung 1 máy · Màn che</p>
+          </div>
+        </button>
+
+        <button type="button" class="mode-card" data-open-setup="online">
+          <div class="mode-badge" style="background:#DBEAFE;">
+            <img src="./assets/dogs/dog-ngao-husky-bom.webp" alt="Husky Bom" class="uno-av-img" />
+          </div>
+          <div>
+            <h2>Online</h2>
+            <p>Mã phòng · QR · Chat</p>
+          </div>
+        </button>
+      </section>
+
+      <!-- Quick Join Online Room -->
+      <section class="card-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <strong style="font-size:14px;">Vào phòng bằng mã</strong>
+          <span class="sync-led led-syncing" id="home-sync-led" aria-label="Trạng thái đồng bộ"></span>
+        </div>
+        <div class="join-row">
+          <input type="text" id="input-join-code" class="input-field code-input tabular-nums" maxlength="6" placeholder="MÃ 6 KÝ TỰ" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          <button type="button" class="btn btn-primary" id="btn-join-room" style="flex-shrink:0;padding:0 18px;">Vào phòng</button>
+        </div>
+      </section>
+
+      <!-- Personal Stats Summary -->
+      <section class="card-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <strong style="font-size:14px;">Thống kê cá nhân</strong>
+          <button type="button" class="btn" id="btn-open-history" style="min-height:36px;padding:0 10px;font-size:12px;">Lịch sử ván</button>
+        </div>
+        <div class="stats-grid tabular-nums">
+          <div class="stat-cell">
+            <div class="stat-num" id="stat-games">0</div>
+            <div class="stat-lbl">Số ván</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-num" id="stat-wins">0</div>
+            <div class="stat-lbl">Thắng</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-num" id="stat-rate">0%</div>
+            <div class="stat-lbl">Tỉ lệ</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-num" id="stat-streak">0</div>
+            <div class="stat-lbl">Chuỗi nhất</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Studio Shortcuts -->
+      <div class="studio-links">
+        <a class="studio-link" href="./cards.html">🃏 Bộ 108 thẻ bài</a>
+        <a class="studio-link" href="./vfx.html">✨ Thử VFX Studio</a>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== VIEW 2: BRIGHT COMPACT ONLINE LOBBY (NỐI TỪ STYLE) ==================== -->
+  <div id="view-lobby" class="hidden">
+    <header class="app-header">
+      <div class="container header-row">
+        <div class="brand">
+          <button type="button" class="btn btn-icon" id="btn-lobby-leave" aria-label="Rời phòng">
+            <svg width="20" height="20"><use href="#icon-back"/></svg>
+          </button>
+          <div>
+            <h1 class="brand-title">Phòng UNO</h1>
+            <p class="brand-sub tabular-nums" id="lobby-role-sub">1/4</p>
+          </div>
+        </div>
+        <div class="header-actions no-zoom-tap">
+          <span class="sync-led led-syncing" id="lobby-sync-led" aria-label="Trạng thái đồng bộ"></span>
+          <button type="button" class="btn" id="btn-lobby-edit-avatar" style="min-height:40px;padding:0 11px;font-size:12.5px;">Avatar</button>
+          <button type="button" class="btn btn-icon" id="btn-lobby-rules" aria-label="Luật chơi">
+            <svg width="19" height="19"><use href="#icon-book"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container home-main" style="gap:10px;padding-top:12px;">
+      <!-- Compact Sunny-Yellow Room Code Banner -->
+      <section class="room-code-banner">
+        <div class="room-code-left">
+          <div class="lobby-mini-fan" aria-hidden="true">
+            <span class="lobby-mini-card" style="background:#FF2E4C;transform:rotate(-12deg);">+2</span>
+            <span class="lobby-mini-card" style="background:#FFD000;color:#111827;transform:rotate(0deg);">7</span>
+            <span class="lobby-mini-card" style="background:#1EC95B;transform:rotate(12deg);">⇄</span>
+          </div>
+          <div>
+            <div style="font-size:10px;font-weight:800;color:#713F12;">MÃ PHÒNG</div>
+            <div id="lobby-code-text" class="room-code-value tabular-nums">------</div>
+          </div>
+        </div>
+        <div class="room-code-actions no-zoom-tap">
+          <button type="button" class="btn" id="btn-copy-code" style="min-height:36px;padding:0 9px;font-size:12px;gap:4px;">
+            <svg width="14" height="14"><use href="#icon-copy"/></svg> Mã
+          </button>
+          <button type="button" class="btn btn-primary" id="btn-copy-link" style="min-height:36px;padding:0 9px;font-size:12px;gap:4px;">
+            <svg width="14" height="14"><use href="#icon-share"/></svg> Mời
+          </button>
+          <button type="button" class="btn btn-icon" id="btn-toggle-qr" style="width:36px;height:36px;" aria-label="Mã QR">
+            <svg width="16" height="16"><use href="#icon-qr"/></svg>
+          </button>
+        </div>
+      </section>
+      <div id="lobby-qr-box" class="qr-wrap hidden"></div>
+
+      <!-- Compact 2-Column Players Grid + Mascot Bot Add Bar -->
+      <section class="card-box" style="padding:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <strong style="font-size:14px;">Người chơi</strong>
+          <span class="badge-tag tabular-nums" id="lobby-count" style="background:#DCFCE7;color:#166534;border-color:#86EFAC;">1/4</span>
+        </div>
+        <div id="lobby-seats" class="lobby-seat-grid"></div>
+        <div id="lobby-bot-actions" class="bot-add-btns hidden no-zoom-tap">
+          <button type="button" class="bot-add-btn" id="btn-lobby-add-bot-easy">
+            <img src="./assets/mascots/bot-meo-ngo.webp" alt="" /><span>+ Mèo Ngơ</span>
+          </button>
+          <button type="button" class="bot-add-btn" id="btn-lobby-add-bot-med">
+            <img src="./assets/mascots/bot-cao-tinh-ranh.webp" alt="" /><span>+ Cáo Ranh</span>
+          </button>
+          <button type="button" class="bot-add-btn" id="btn-lobby-add-bot-hard">
+            <img src="./assets/mascots/bot-cu-than-toc.webp" alt="" /><span>+ Cú Tốc</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Primary Start CTA (Above the Fold!) -->
+      <div id="lobby-start-wrap" class="no-zoom-tap">
+        <button type="button" class="btn btn-sunny" id="btn-lobby-start" style="width:100%;min-height:50px;font-size:15.5px;">Bắt đầu ván đấu</button>
+        <div id="lobby-wait-note" class="hidden" style="text-align:center;font-size:13px;font-weight:700;color:var(--muted);padding:10px;">Đang chờ Chủ phòng bắt đầu...</div>
+      </div>
+
+      <!-- Compact Stickers & Voice/Text Chat -->
+      <section class="card-box" style="padding:10px 12px;display:flex;flex-direction:column;gap:7px;">
+        <div id="lobby-sticker-strip" class="sticker-drawer no-zoom-tap" style="margin:0;padding:4px 6px;"></div>
+        <div id="lobby-voice-banner" class="voice-live-banner hidden">
+          <span id="lobby-voice-text">🎙️ Đang nghe...</span>
+          <button type="button" class="btn" id="btn-lobby-voice-stop" style="min-height:28px;padding:0 10px;font-size:11.5px;">Gửi</button>
+        </div>
+        <div id="lobby-chat-log" class="chat-log-mini" style="max-height:56px;"></div>
+        <div id="lobby-chat-quick" class="chat-quick-row no-zoom-tap"></div>
+        <form id="lobby-chat-form" class="chat-input-row" autocomplete="off">
+          <input type="text" id="lobby-chat-input" class="input-field" maxlength="100" placeholder="Nhắn hoặc bấm Micro..." style="min-height:40px;" />
+          <button type="button" class="btn btn-icon btn-mic" id="btn-lobby-mic" aria-label="Nói Micro" style="width:42px;height:40px;">
+            <svg width="18" height="18"><use href="#icon-mic"/></svg>
+          </button>
+          <button type="submit" class="btn btn-primary btn-icon" style="width:42px;height:40px;" aria-label="Gửi">
+            <svg width="17" height="17"><use href="#icon-send"/></svg>
+          </button>
+        </form>
+      </section>
+
+      <!-- Compact Rule Chips -->
+      <div id="lobby-rule-chips" class="lobby-rule-chips no-zoom-tap"></div>
+    </main>
+  </div>
+
+  <!-- ==================== VIEW 3: CIRCULAR TABLETOP GAME ==================== -->
+  <div id="view-game" class="game-shell hidden">
+    <header class="game-topbar">
+      <div class="game-top-left">
+        <button type="button" class="btn btn-icon" id="btn-game-exit" aria-label="Thoát ván">
+          <svg width="20" height="20"><use href="#icon-back"/></svg>
+        </button>
+        <div style="min-width:0;">
+          <div class="game-title-pill tabular-nums" id="game-header-title">UNO Solo AI</div>
+          <div class="game-sub-pill tabular-nums" id="game-header-sub">Cộng dồn · Cướp lượt · Cấm +4 cuối</div>
+        </div>
+      </div>
+      <div class="header-actions no-zoom-tap">
+        <span class="sync-led led-synced hidden" id="game-sync-led" aria-label="Trạng thái đồng bộ"></span>
+        <button type="button" class="btn btn-icon" id="btn-game-sound" aria-label="Âm thanh"></button>
+        <button type="button" class="btn btn-icon" id="btn-game-vfx" aria-label="Mức VFX">
+          <svg width="18" height="18"><use href="#icon-spark"/></svg>
+        </button>
+        <button type="button" class="btn btn-icon" id="btn-game-rules" aria-label="Luật chơi">
+          <svg width="18" height="18"><use href="#icon-book"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Circular Rotating Tabletop Stage -->
+    <div id="game-arena" class="ring-stage">
+      <!-- Ring Opponents Layer (Positioned geometrically around the oval table!) -->
+      <div id="ring-seats" class="ring-seats-layer" aria-label="Người chơi quanh bàn"></div>
+
+      <!-- Central Oval Felt Table with Big Cards, 4 Orbiting Direction Arrows & Magnetic Drop Zone -->
+      <div id="arena-ring" class="table-oval">
+        <svg class="table-orbit-svg" viewBox="0 0 360 220" preserveAspectRatio="none" aria-hidden="true">
+          <rect class="table-orbit-path" x="6" y="6" width="348" height="208" rx="104" ry="104" />
+        </svg>
+
+        <!-- 3 Visible Directional Orbit Arrows (Top, Right, Left — flip 180° on Reverse!) -->
+        <span class="orbit-arrow orbit-arrow-top" aria-hidden="true"><svg><use href="#icon-arrow-dir"/></svg></span>
+        <span class="orbit-arrow orbit-arrow-right" aria-hidden="true"><svg><use href="#icon-arrow-dir"/></svg></span>
+        <span class="orbit-arrow orbit-arrow-left" aria-hidden="true"><svg><use href="#icon-arrow-dir"/></svg></span>
+
+        <div class="arena-pills">
+          <span class="color-pill" id="active-color-pill">
+            <span class="color-dot" id="active-color-dot" style="background:#FF2E4C;"></span>
+            <span id="active-color-text">Đỏ</span>
+          </span>
+          <span class="dir-pill" id="direction-pill">↻ Thuận chiều</span>
+        </div>
+
+        <div class="piles-row">
+          <div class="pile-unit">
+            <div class="draw-stack-wrap" id="draw-pile-slot"></div>
+            <span class="pile-count-badge tabular-nums" id="draw-count-text">Rút (80)</span>
+          </div>
+          <div class="pile-unit">
+            <div id="discard-pile-slot"></div>
+            <span class="pile-count-badge" id="discard-name-text">Trên bàn</span>
+          </div>
+        </div>
+
+        <div id="stack-banner" class="stack-banner hidden tabular-nums">🔥 Đang cộng dồn +2</div>
+        <div id="drop-hint-badge" class="drop-hint-badge hidden">Thả để đánh bài!</div>
+      </div>
+    </div>
+
+    <!-- Bottom Player Dock -->
+    <section class="player-dock" aria-label="Bài trên tay bạn">
+      <div class="turn-bar">
+        <div class="my-seat-pill">
+          <div id="my-seat-anchor" class="my-av-circle"></div>
+          <div class="turn-status-col">
+            <div style="display:flex;align-items:center;gap:4px;">
+              <span id="turn-status-text" class="turn-status-main tabular-nums">Lượt bạn!</span>
+              <span id="my-card-count-badge" class="my-count-badge-inline tabular-nums">7 lá</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="turn-actions no-zoom-tap">
+          <button type="button" class="btn hidden" id="btn-reclaim-afk" style="min-height:40px;background:#DBEAFE;border-color:#93C5FD;color:#1D4ED8;font-size:12px;">Tiếp quản</button>
+          <button type="button" class="btn btn-icon" id="btn-toggle-stickers" aria-label="Biểu cảm">
+            <svg width="20" height="20"><use href="#icon-smile"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon btn-mic" id="btn-game-mic-quick" aria-label="Nói Micro">
+            <svg width="19" height="19"><use href="#icon-mic"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon" id="btn-toggle-chat" aria-label="Chat">
+            <svg width="19" height="19"><use href="#icon-chat"/></svg>
+          </button>
+          <button type="button" class="btn btn-uno hidden" id="btn-call-uno" style="min-height:42px;padding:0 14px;">UNO!</button>
+        </div>
+      </div>
+
+      <!-- Global Prominent Catch-UNO Alert Banner (when ANY opponent has 1 card & forgot UNO!) -->
+      <div id="catch-uno-banner" class="catch-uno-banner hidden no-zoom-tap">
+        <span id="catch-uno-text" style="font-size:12.5px;font-weight:900;color:#BE123C;">🚨 Quên hô UNO!</span>
+        <button type="button" class="btn btn-uno" id="btn-catch-uno-banner" style="min-height:36px;padding:0 12px;font-size:12px;">BẮT UNO! (+2)</button>
+      </div>
+
+      <!-- Live Voice Listening Indicator on Tabletop -->
+      <div id="game-voice-banner" class="voice-live-banner hidden">
+        <span id="game-voice-text">🎙️ Đang nghe tin nhắn...</span>
+        <button type="button" class="btn" id="btn-game-voice-stop" style="min-height:30px;padding:0 10px;font-size:11.5px;">Gửi ngay</button>
+      </div>
+
+      <!-- Play-or-Keep Drawn Card Prompt -->
+      <div id="drawn-prompt-bar" class="drawn-prompt-bar hidden">
+        <div style="font-size:12.5px;font-weight:800;color:#1E3A8A;" id="drawn-prompt-text">Vừa rút lá đánh được!</div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button type="button" class="btn btn-primary" id="btn-play-drawn" style="min-height:38px;padding:0 12px;font-size:12.5px;">Đánh ngay</button>
+          <button type="button" class="btn" id="btn-keep-drawn" style="min-height:38px;padding:0 12px;font-size:12.5px;">Giữ lại</button>
+        </div>
+      </div>
+
+      <!-- Nối Từ Comic Stickers Drawer -->
+      <div id="sticker-drawer" class="sticker-drawer hidden no-zoom-tap"></div>
+
+      <!-- Chat Input & Mini Log Panel -->
+      <div id="chat-panel" class="chat-panel hidden">
+        <div id="chat-log-mini" class="chat-log-mini"></div>
+        <div id="chat-quick-row" class="chat-quick-row no-zoom-tap"></div>
+        <form id="chat-form" class="chat-input-row" autocomplete="off">
+          <input type="text" id="chat-input" class="input-field" maxlength="100" placeholder="Nhắn hoặc bấm Micro..." style="min-height:40px;" />
+          <button type="button" class="btn btn-icon btn-mic" id="btn-game-mic" aria-label="Nói bằng Micro" style="width:42px;height:40px;">
+            <svg width="18" height="18"><use href="#icon-mic"/></svg>
+          </button>
+          <button type="submit" class="btn btn-primary btn-icon" style="width:42px;height:40px;" aria-label="Gửi tin nhắn">
+            <svg width="17" height="17"><use href="#icon-send"/></svg>
+          </button>
+        </form>
+      </div>
+
+      <!-- Hand Tray -->
+      <div id="player-hand-tray" class="uno-hand-tray hand-scroll"></div>
+    </section>
+  </div>
+
+  <!-- ==================== PASS & PLAY PRIVACY CURTAIN ==================== -->
+  <div id="pass-curtain" class="pass-curtain" role="dialog" aria-modal="true" aria-labelledby="curtain-title">
+    <div class="curtain-card">
+      <div class="badge-tag">PASS &amp; PLAY · CHE BÀI</div>
+      <div id="curtain-avatar" class="curtain-av"></div>
+      <h2 id="curtain-title" style="margin:0;font-size:20px;font-weight:900;">Chuyền máy cho Người chơi 2</h2>
+      <p id="curtain-sub" style="margin:0;font-size:13px;color:var(--muted);line-height:1.45;">Đưa máy cho người tiếp theo rồi bấm mở bài.</p>
+      <button type="button" class="btn btn-primary" id="btn-curtain-ready" style="width:100%;min-height:50px;font-size:15px;margin-top:6px;">Tôi đã sẵn sàng — Mở bài</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: GAME SETUP ==================== -->
+  <div id="modal-setup" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="setup-title">Cấu hình ván UNO</h3>
+        <button type="button" class="btn btn-icon" data-close-modal="modal-setup" aria-label="Đóng">
+          <svg width="18" height="18"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll" id="setup-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="modal-setup">Huỷ</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-setup">Bắt đầu chơi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: WILD COLOR PICKER ==================== -->
+  <div id="modal-wild" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wild-title">
+    <div class="modal-sheet" style="max-width:360px;">
+      <div class="modal-header">
+        <h3 id="wild-title">Chọn màu mới cho bàn</h3>
+        <button type="button" class="btn btn-icon" id="btn-wild-cancel" aria-label="Đóng">
+          <svg width="18" height="18"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll">
+        <div class="wild-color-grid no-zoom-tap">
+          <button type="button" class="wild-color-btn" data-pick-color="red" style="background:#FF2E4C;color:#FFFFFF;">Đỏ</button>
+          <button type="button" class="wild-color-btn" data-pick-color="yellow" style="background:#FFD000;color:#111827;">Vàng</button>
+          <button type="button" class="wild-color-btn" data-pick-color="green" style="background:#1EC95B;color:#FFFFFF;">Xanh lá</button>
+          <button type="button" class="wild-color-btn" data-pick-color="blue" style="background:#1C88FF;color:#FFFFFF;">Xanh dương</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PROFILE (11 Nối Từ Avatars) ==================== -->
+  <div id="modal-profile" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="profile-title">
+    <div class="modal-sheet" style="max-width:440px;">
+      <div class="modal-header">
+        <h3 id="profile-title">Hồ sơ &amp; Nhân vật</h3>
+        <button type="button" class="btn btn-icon" data-close-modal="modal-profile" aria-label="Đóng">
+          <svg width="18" height="18"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll">
+        <div>
+          <label class="field-label" for="input-profile-name">Tên hiển thị</label>
+          <input type="text" id="input-profile-name" class="input-field" maxlength="20" placeholder="Nhập tên của bạn..." />
+        </div>
+        <div>
+          <span class="field-label">Chọn nhân vật (Bộ Mèo Nổ &amp; Dog Ngáo)</span>
+          <div id="profile-avatar-grid" class="avatar-grid no-zoom-tap"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="modal-profile">Đóng</button>
+        <button type="button" class="btn btn-primary" id="btn-save-profile">Lưu hồ sơ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: RULES QUICK GUIDE ==================== -->
+  <div id="modal-rules" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="rules-title">Luật chơi UNO nhanh</h3>
+        <button type="button" class="btn btn-icon" data-close-modal="modal-rules" aria-label="Đóng">
+          <svg width="18" height="18"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll">
+        <div class="rule-item"><strong>1. Kéo thả ném bài &amp; Chạm để đánh</strong>Bạn có thể <b>kéo trực tiếp lá bài ném lên bàn</b> (hoặc chạm 1 lần nhấc lá → chạm lần 2 để đánh).</div>
+        <div class="rule-item" style="background:#F5F3FF;border-color:#DDD6FE;"><strong>2. ⚡ Cướp lượt nhanh &amp; Tự xả đôi trùng nhau</strong>• Khi chưa tới lượt mà có lá <b>giống y hệt cả màu lẫn số/ký hiệu</b> với lá trên bàn, bấm 1 phát là tự chèn cướp lượt ngay!<br>• Khi trên tay có <b>2 lá trùng y hệt nhau (⚡ ĐÔI ×2)</b>: bạn đánh lá thứ nhất xong, hệ thống tự động xả cướp nhanh luôn lá thứ hai!</div>
+        <div class="rule-item"><strong>3. Luật Cộng dồn (+2 / +4)</strong>Chồng <b>+2 lên +2</b> và <b>+4 lên +4</b> để đẩy tổng phạt cho người sau. Nếu không chồng được, chạm Xấp rút để nhận toàn bộ lá phạt.</div>
+        <div class="rule-item" style="background:#FFFBEB;border-color:#FDE68A;"><strong>4. Luật riêng: Cấm đánh +4 làm lá cuối</strong>Nếu trên tay chỉ còn đúng 1 lá <b>Wild +4</b>, lá đó bị khóa không thể kết ván — bắt buộc chạm <b>Xấp rút</b> lấy thêm 1 lá!</div>
+        <div class="rule-item"><strong>5. Luật 2 người &amp; Hô UNO!</strong>Khi chỉ còn 2 người, lá <b>Đổi chiều</b> hoạt động như <b>Cấm lượt</b>. Khi chuẩn bị hạ xuống 1 lá (hoặc vừa còn 1 lá), bấm <b>UNO!</b> — nếu quên và bị đối thủ bấm <b>Bắt UNO!</b> sẽ bị phạt +2 lá.</div>
+        <div class="rule-item"><strong>6. Biểu cảm Sticker &amp; Chat trực tiếp</strong>Chạm nút <b>Biểu cảm</b> để bung sticker trực tiếp lên nhân vật, hoặc bấm <b>Chat</b> để tin nhắn nổi lên trong khung nhỏ ngay dưới avatar của bạn.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-rules">Đã hiểu!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: MATCH HISTORY ==================== -->
+  <div id="modal-history" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="history-title">Lịch sử trận đấu gần đây</h3>
+        <button type="button" class="btn btn-icon" data-close-modal="modal-history" aria-label="Đóng">
+          <svg width="18" height="18"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll" id="history-list"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-history">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ROUND / MATCH RESULT ==================== -->
+  <div id="modal-result" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="result-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="result-title">Kết quả ván đấu</h3>
+        <button type="button" class="btn btn-icon" id="btn-result-home-x" aria-label="Về sảnh">
+          <svg width="18" height="18"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll" id="result-body"></div>
+      <div class="modal-footer" id="result-footer"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIRM EXIT ==================== -->
+  <div id="modal-confirm" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-sheet" style="max-width:360px;">
+      <div class="modal-header">
+        <h3 id="confirm-title">Rời bàn chơi?</h3>
+        <button type="button" class="btn btn-icon" data-close-modal="modal-confirm" aria-label="Đóng">
+          <svg width="18" height="18"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll">
+        <p id="confirm-desc" style="margin:0;font-size:13.5px;color:var(--muted);line-height:1.5;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="modal-confirm">Ở lại</button>
+        <button type="button" class="btn btn-danger" id="btn-confirm-ok">Rời bàn</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Modular Zero-Build Scripts (Cache-Synced ?v=4) -->
+  <script src="./uno-avatars.js?v=4" defer></script>
+  <script src="./uno-cards.js?v=4" defer></script>
+  <script src="./uno-vfx.js?v=4" defer></script>
+  <script src="./uno-voice.js?v=4" defer></script>
+  <script src="./uno-storage.js?v=4" defer></script>
+  <script src="./uno-engine.js?v=4" defer></script>
+  <script src="./app-qr.js?v=4" defer></script>
+  <script src="./app-ui.js?v=4" defer></script>
+  <script type="module" src="./app-cloud.js?v=4"></script>
+</body>
+</html>

@@ -1,0 +1,1801 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file protects shared Firebase project `iron-cycle-341904`
+// across Catan Online, BANG! Online, UNO Online, Mèo Nổ Online, and Nối Từ.
+// Auth Model: Firebase Anonymous Authentication (zero PII stored in any document).
+//
+// ---------------------------------------------------------------
+// 1. Collection: /catan_rooms/{roomId}  (PRESERVED VERBATIM)
+// ---------------------------------------------------------------
+// Document ID: 6-character uppercase alphanumeric room code (^[A-Z0-9]{6}$)
+// Access Pattern: Direct document get/onSnapshot/set/update/delete by roomId.
+//   Collection list queries are unconditionally denied to prevent room enumeration.
+// Fields (exact 12 top-level keys enforced on create and update):
+//   - roomId: string (required, immutable, == document roomId, ^[A-Z0-9]{6}$)
+//   - hostUid: string (required, immutable, length 1..128, must remain in participantUids)
+//   - participantUids: list<string> (required, 1..4 unique UID strings of length 1..128)
+//   - status: string (required, enum: 'lobby' | 'playing' | 'finished'; 'lobby' on create)
+//   - maxPlayers: int (required, 2..4; immutable while status == 'playing' or on lobby join/leave)
+//   - mapMode: string (required, enum: 'classic' | 'random'; immutable while status == 'playing' or on lobby join/leave)
+//   - victoryTarget: int (required, 8..12; immutable while status == 'playing' or on lobby join/leave)
+//   - version: int (required, 1..1000000000; == 1 on create, strictly increasing on update)
+//   - createdAt: int (required, immutable, epoch ms > 0 && <= 4102444800000)
+//   - updatedAt: int (required, epoch ms >= createdAt && <= 4102444800000, non-decreasing on update)
+//   - lastActorUid: string (required, length 1..128, must equal request.auth.uid on every write)
+//   - stateJson: string (required, length 2..260000, serialized Catan game state)
+//
+// ---------------------------------------------------------------
+// 2. Collection: /bang_rooms/{roomId}  (PRESERVED VERBATIM)
+// ---------------------------------------------------------------
+// Document ID: 6-character uppercase alphanumeric room code (^[A-Z0-9]{6}$)
+// Access Pattern: Direct document get/onSnapshot/set/update/delete by roomId.
+//   Collection list queries are unconditionally denied to prevent room enumeration.
+// Fields (exact 12 top-level keys enforced on create and update):
+//   - roomId: string (required, immutable, == document roomId, ^[A-Z0-9]{6}$)
+//   - hostUid: string (required, immutable, length 1..128, must remain in participantUids)
+//   - participantUids: list<string> (required, 1..7 unique UID strings of length 1..128)
+//   - status: string (required, enum: 'lobby' | 'playing' | 'finished'; 'lobby' on create)
+//   - maxPlayers: int (required, 2..7; immutable while status == 'playing', for non-hosts, or on lobby join/leave)
+//   - dodgeCity: bool (required; immutable while status == 'playing', for non-hosts, or on lobby join/leave)
+//   - charPickMode: string (required, enum: 'choose2' | 'random'; immutable while status == 'playing', for non-hosts, or on lobby join/leave)
+//   - version: int (required, 1..1000000000; == 1 on create, strictly increasing on update)
+//   - createdAt: int (required, immutable, epoch ms > 0 && <= 4102444800000)
+//   - updatedAt: int (required, epoch ms >= createdAt && <= 4102444800000, non-decreasing on update)
+//   - lastActorUid: string (required, length 1..128, must equal request.auth.uid on every write)
+//   - stateJson: string (required, length 2..320000, serialized BANG! lobby/game state JSON)
+//
+// ---------------------------------------------------------------
+// 3. Subcollection: /bang_rooms/{roomId}/messages/{msgId}  (PRESERVED VERBATIM)
+// ---------------------------------------------------------------
+// Document ID: 1..64 char message ID (auto-generated or client ID, validated on get & create)
+// Access Pattern: Append-only room chat/emote stream for seated room participants only.
+//   Parent /bang_rooms/{roomId} must exist and include request.auth.uid in participantUids.
+//   Supports ordered list queries (e.g. orderBy('createdAt'), limit(N)) for seated participants.
+// Fields (exact 5 top-level keys enforced on create; update & delete unconditionally denied):
+//   - uid: string (required, length 1..128, == request.auth.uid)
+//   - name: string (required, length 1..32, player display name)
+//   - text: string (required, length 1..240, chat message or emote text)
+//   - kind: string (required, enum: 'chat' | 'emote')
+//   - createdAt: int (required, epoch ms > 0 && <= 4102444800000)
+//
+// ---------------------------------------------------------------
+// 4. Collection: /bang_profiles/{uid}  (PRESERVED VERBATIM)
+// ---------------------------------------------------------------
+// Document ID: Firebase Auth UID (1..128 chars)
+// Access Pattern: Strictly owner-only get/create/update/delete; list unconditionally denied.
+// Fields (exact 7 top-level keys enforced on create and update; zero PII):
+//   - uid: string (required, immutable, length 1..128, == document uid)
+//   - name: string (required, length 1..28, cowboy display name)
+//   - avatarColor: string (required, hex color ^#[0-9a-fA-F]{6}$)
+//   - games: int (required, 0..1000000)
+//   - wins: int (required, 0..data.games)
+//   - kills: int (required, 0..10000000)
+//   - updatedAt: int (required, epoch ms > 0 && <= 4102444800000, non-decreasing on update)
+//
+// ---------------------------------------------------------------
+// 5. Collection: /uno_rooms/{roomId}  (PRESERVED VERBATIM)
+// ---------------------------------------------------------------
+// Document ID: 6-character uppercase alphanumeric room code (^[A-Z0-9]{6}$)
+// Access Pattern: Direct document get/onSnapshot/set/update/delete by roomId.
+//   Collection list queries are unconditionally denied to prevent room enumeration.
+//   Contains ONLY public table state; player hands & draw pile are strictly segregated
+//   into /hands and /private subcollections to prevent client-side peeking.
+// Fields (exact 12 top-level keys enforced on create and update):
+//   - roomId: string (required, immutable, == document roomId, ^[A-Z0-9]{6}$)
+//   - hostUid: string (required, length 1..128, must be in participantUids; changeable only
+//     via voluntary host handoff or server-clock-verified >= 12s stale-host migration)
+//   - participantUids: list<string> (required, 1..6 unique UID strings of length 1..128)
+//   - status: string (required, enum: 'lobby' | 'playing' | 'finished'; 'lobby' on create)
+//   - maxPlayers: int (required, 2..6; immutable while status == 'playing' or for non-host paths)
+//   - botCount: int (required, 0..5, participantUids.size() + botCount <= maxPlayers)
+//   - version: int (required, 1..1000000000; == 1 on create, strictly increasing on update)
+//   - createdAt: int (required, immutable, epoch ms > 0 && <= 4102444800000)
+//   - updatedAt: int (required, epoch ms >= createdAt && <= 4102444800000, non-decreasing on update)
+//   - hostHeartbeatAt: int (required, epoch ms >= createdAt && <= 4102444800000, non-decreasing on update)
+//   - lastActorUid: string (required, length 1..128, must equal request.auth.uid on every write)
+//   - publicStateJson: string (required, length 2..120000, serialized public UNO table state)
+//
+// ---------------------------------------------------------------
+// 6. Subcollection: /uno_rooms/{roomId}/hands/{playerUid}  (PRESERVED VERBATIM)
+// ---------------------------------------------------------------
+// Document ID: Seated human player Firebase Auth UID (1..128 chars)
+// Access Pattern: Anti-peek private hand storage.
+//   - get: parent room exists AND (caller is current room host OR (caller == playerUid && seated))
+//   - list: parent room exists AND caller is current room host (Host Migration recovery only)
+//   - create/update: parent room exists AND caller is current room host AND playerUid seated
+//   - delete: parent room exists AND caller is current room host
+// Fields (exact 4 top-level keys enforced on create and update):
+//   - uid: string (required, immutable on update, length 1..128, == playerUid)
+//   - version: int (required, 1..1000000000, non-decreasing on update)
+//   - updatedAt: int (required, epoch ms > 0 && <= 4102444800000, non-decreasing on update)
+//   - handJson: string (required, length 2..30000, serialized private hand cards)
+//
+// ---------------------------------------------------------------
+// 7. Subcollection: /uno_rooms/{roomId}/private/{docId}  (PRESERVED VERBATIM)
+// ---------------------------------------------------------------
+// Document ID: Strictly 'deck' (all other docIds denied)
+// Access Pattern: Host-only draw pile & bot hands storage; list unconditionally denied.
+//   Parent /uno_rooms/{roomId} must exist and have hostUid == request.auth.uid.
+// Fields (exact 4 top-level keys enforced on create and update):
+//   - version: int (required, 1..1000000000, non-decreasing on update)
+//   - updatedAt: int (required, epoch ms > 0 && <= 4102444800000, non-decreasing on update)
+//   - drawPileJson: string (required, length 2..40000, serialized draw pile)
+//   - secretStateJson: string (required, length 2..60000, serialized discardPile & botHands)
+//
+// ---------------------------------------------------------------
+// 8. Subcollection: /uno_rooms/{roomId}/actions/{actionId}  (UNO ONLINE — UPDATED: jump_in, chat, profile)
+// ---------------------------------------------------------------
+// Document ID: 1..64 char action ID (validated on get/create/delete; omitted on list for queries)
+// Access Pattern: Guest/player intent queue processed and deleted by current room host.
+//   Parent /uno_rooms/{roomId} must exist. Seated participants can get/list/create;
+//   update unconditionally denied; delete allowed for current room host only.
+//   Supports ordered list queries (e.g. orderBy('createdAt', 'asc'), limit(25)).
+// Fields (exact 5 top-level keys enforced on create):
+//   - uid: string (required, length 1..128, == request.auth.uid)
+//   - kind: string (required, enum: 'play' | 'jump_in' | 'draw' | 'keep_drawn' |
+//     'first_wild' | 'call_uno' | 'catch_uno' | 'emote' | 'chat' | 'profile' |
+//     'reclaim' | 'heartbeat' | 'leave')
+//   - payloadJson: string (required, length 2..1000, serialized intent payload)
+//   - createdAt: int (required, epoch ms > 0 && <= 4102444800000)
+//   - clientSeq: int (required, 0..1000000000)
+//
+// ---------------------------------------------------------------
+// 9. Collections: /meo_no_rooms/{roomCode}, /meo_no_matches/{roomCode},
+//    /meo_no_match_history/{matchId}  (PRESERVED VERBATIM)
+// ---------------------------------------------------------------
+// Access Pattern: 100% server-authoritative Node.js + Socket.IO backend using
+//   `firebase-admin/firestore` (IAM bypass). All direct client read/write access
+//   is unconditionally denied (`if false;`) to prevent peeking at hidden deck/hands
+//   or stealing `sessionTokenHash` credentials.
+//
+// ---------------------------------------------------------------
+// 10. Collection: /noitu_rooms/{roomId}  (NỐI TỪ ONLINE)
+// ---------------------------------------------------------------
+// Document ID: 5-character uppercase alphanumeric room code (^[A-Z0-9]{5}$)
+// Access Pattern:
+//   - get: Authenticated players who know the 5-char room code or invite link.
+//   - list: Authenticated Public Lobby browser query ONLY:
+//       where('isPublic', '==', true), where('status', '==', 'lobby'), limit(20).
+//       Strictly denies enumeration of private or active/finished rooms.
+//   - create: Authenticated creator becomes host and sole initial participant (`version == 1`).
+//   - update: Three strictly guarded paths:
+//       (a) Host Update (lobby settings, start, play, rematch, voluntary host transfer,
+//           or removing disconnected/leaving seated players; cannot add strangers; settings
+//           locked while `resource.data.status == 'playing'`).
+//       (b) Seated Non-Host Participant Update (play/finish/rematch vote/lobby ready/self-leave;
+//           cannot alter roomName, settings, hostUid, or other participants; cannot start game).
+//       (c) Unseated Lobby Join (adds ONLY caller to open, non-full lobby; settings, roomName,
+//           hostUid, and status unchanged).
+//   - delete: Current room host only.
+// Fields (exact 16 top-level keys enforced on create and update; zero PII):
+//   - roomId: string (required, immutable, == document roomId, ^[A-Z0-9]{5}$)
+//   - roomName: string (required, length 1..36; immutable for non-hosts & lobby joiners)
+//   - hostUid: string (required, length 1..128, must be in participantUids)
+//   - participantUids: list<string> (required, 1..6 unique UID strings <= maxPlayers)
+//   - isPublic: bool (required; immutable while playing and for non-hosts/joiners)
+//   - status: string (required, enum: 'lobby' | 'playing' | 'finished'; 'lobby' on create)
+//   - maxPlayers: int (required, 2..6; immutable while playing and for non-hosts/joiners)
+//   - maxHearts: int (required, 1..3; immutable while playing and for non-hosts/joiners)
+//   - turnSeconds: int (required, 10..20; immutable while playing and for non-hosts/joiners)
+//   - aiMode: string (required, enum: 'balanced' | 'genz'; immutable while playing and for non-hosts/joiners)
+//   - playerCount: int (required, 1..6, == participantUids.size())
+//   - version: int (required, 1..1000000000; == 1 on create, strictly increasing on update)
+//   - createdAt: int (required, immutable, epoch ms > 0 && <= 4102444800000)
+//   - updatedAt: int (required, epoch ms >= createdAt && <= 4102444800000, non-decreasing on update)
+//   - lastActorUid: string (required, length 1..128, == request.auth.uid on every write)
+//   - stateJson: string (required, length 2..180000, serialized Nối Từ room/game state)
+//
+// ---------------------------------------------------------------
+// 11. Subcollection: /noitu_rooms/{roomId}/reactions/{reactionId}  (NỐI TỪ ONLINE v2.0)
+// ---------------------------------------------------------------
+// Document ID: ^[A-Za-z0-9_-]{1,64}$ (validated on get/create/delete; omitted on list for queries)
+// Access Pattern: Append-only reaction/sticker feed for BOTH players and spectators.
+//   Parent /noitu_rooms/{roomId} must exist (blocks orphaned subcollection access).
+//   Supports ordered list queries (e.g. orderBy('createdAt', 'desc'), limit(20)).
+//   Update denied; delete allowed for room host only.
+// Fields (exact 6 top-level keys enforced on create; zero PII):
+//   - uid: string (required, length 1..128, == request.auth.uid)
+//   - name: string (required, length 1..24)
+//   - avatar: string (required, ^(av-0[1-8]|dog-ngao-(husky-bom|corgi-tennis|pug-no-nao))$)
+//   - stickerId: string (required, length 0..40)
+//   - text: string (required, length 0..80)
+//   - createdAt: int (required, epoch ms > 0 && <= 4102444800000)
+//
+// ---------------------------------------------------------------
+// 12. Subcollection: /noitu_rooms/{roomId}/messages/{msgId}  (NỐI TỪ ONLINE v2.0)
+// ---------------------------------------------------------------
+// Document ID: ^[A-Za-z0-9_-]{1,64}$ (validated on get/create/delete; omitted on list for queries)
+// Access Pattern: Append-only realtime chat stream for BOTH players and spectators.
+//   Parent /noitu_rooms/{roomId} must exist (blocks orphaned subcollection access).
+//   Supports ordered list queries (e.g. orderBy('createdAt', 'desc'), limit(40)).
+//   Update denied; delete allowed for room host only.
+// Fields (exact 6 top-level keys enforced on create; zero PII):
+//   - uid: string (required, length 1..128, == request.auth.uid)
+//   - name: string (required, length 1..24)
+//   - avatar: string (required, ^(av-0[1-8]|dog-ngao-(husky-bom|corgi-tennis|pug-no-nao))$)
+//   - text: string (required, length 1..180)
+//   - role: string (required, enum: 'player' | 'spectator')
+//   - createdAt: int (required, epoch ms > 0 && <= 4102444800000)
+//
+// ---------------------------------------------------------------
+// 13. Subcollection: /noitu_rooms/{roomId}/spectators/{uid}  (NỐI TỪ ONLINE v2.0)
+// ---------------------------------------------------------------
+// Document ID: Spectator Firebase Auth UID (1..128 chars)
+// Access Pattern: Spectator presence & "Join next match" opt-in queue.
+//   Parent /noitu_rooms/{roomId} must exist (blocks orphaned subcollection access).
+//   - get, list: Authenticated users when parent room exists.
+//   - create, update: Owner only (`request.auth.uid == uid`), strict schema on both.
+//   - delete: Owner OR current room host when parent room exists.
+// Fields (exact 5 top-level keys enforced on create and update; zero PII):
+//   - uid: string (required, immutable, length 1..128, == document uid)
+//   - name: string (required, length 1..24)
+//   - avatar: string (required, ^(av-0[1-8]|dog-ngao-(husky-bom|corgi-tennis|pug-no-nao))$)
+//   - wantPlayNext: bool (required)
+//   - updatedAt: int (required, epoch ms > 0 && <= 4102444800000)
+//
+// ---------------------------------------------------------------
+// 14. Collection: /noitu_players/{uid}  (NỐI TỪ GLOBAL LEADERBOARD & PROFILE — PRESERVED VERBATIM)
+// ---------------------------------------------------------------
+// Document ID: Firebase Auth UID (1..128 chars)
+// Access Pattern:
+//   - read (get & list): Authenticated users (supports leaderboard query
+//       orderBy('rating', 'desc'), limit(30)). Contains ZERO PII.
+//   - create/update/delete: Strictly owner-only (`request.auth.uid == uid`).
+//     Enforces exact server-side rating formula (`wins*100 + bestCombo*15 + totalWords*2`),
+//     initial sync caps on create, and monotonic bounded increments on update.
+// Fields (exact 9 top-level keys enforced on create and update; zero PII):
+//   - uid: string (required, immutable, length 1..128, == document uid)
+//   - name: string (required, length 1..24)
+//   - avatar: string (required, ^(av-0[1-8]|dog-ngao-(husky-bom|corgi-tennis|pug-no-nao))$)
+//   - wins: int (required, 0..100000; <= 20 on create; +0..20 per update)
+//   - games: int (required, 0..200000, >= wins; <= 30 on create; +0..30 per update)
+//   - bestCombo: int (required, 0..5000; <= 200 on create; +0..200 per update)
+//   - totalWords: int (required, 0..500000; <= 500 on create; +0..500 per update)
+//   - rating: int (required, 0..2000000, == wins * 100 + bestCombo * 15 + totalWords * 2)
+//   - updatedAt: int (required, epoch ms > 0 && <= 4102444800000, non-decreasing on update)
+//
+// ---------------------------------------------------------------
+// 15. Collection: /noitu_ai_words/{wordKey}  (NỐI TỪ SHARED AI REFEREE CACHE v2.0)
+// ---------------------------------------------------------------
+// Document ID: ^(balanced|genz)(_(all|food|places|genz|movies))?_[0-9a-f]{4,180}$
+//   (mode + optional topic + lowercase UTF-8 hex of normalized 2-5 syllable word)
+// Access Pattern:
+//   - get: Authenticated users with valid wordKey.
+//   - list: Unconditionally denied.
+//   - create: Authenticated users with valid wordKey & schema (mode prefix matches wordKey).
+//   - update, delete: Unconditionally denied (immutable cache).
+// Fields (exact 8 top-level keys enforced on create; zero PII):
+//   - wordKey: string (required, == document wordKey)
+//   - word: string (required, length 3..90)
+//   - mode: string (required, enum: 'balanced' | 'genz', matches wordKey prefix)
+//   - valid: bool (required)
+//   - reason: string (required, length 0..180)
+//   - wittyComment: string (required, length 0..180)
+//   - createdAt: int (required, epoch ms > 0 && <= 4102444800000)
+//   - createdBy: string (required, length 1..128, == request.auth.uid)
+//
+// ---------------------------------------------------------------
+// 16. Collection: /noitu_word_dex/{wordHash}  (SỔ TAY TỪ HIẾM — NGƯỜI KHAI PHÁ v2.0)
+// ---------------------------------------------------------------
+// Document ID: ^[0-9a-f]{4,180}$ (lowercase UTF-8 hex of normalized rare word)
+// Access Pattern:
+//   - read (get & list): Authenticated users (supports personal discoveries
+//       where('discovererUid', '==', uid), limit(50) AND global recent discoveries
+//       orderBy('discoveredAt', 'desc'), limit(40)). Contains ZERO PII.
+//   - create: Authenticated users with valid wordHash & schema (discovererUid == caller).
+//   - update, delete: Unconditionally denied (immutable first-discoverer credit).
+// Fields (exact 8 top-level keys enforced on create; zero PII):
+//   - wordHash: string (required, == document wordHash, ^[0-9a-f]{4,180}$)
+//   - word: string (required, length 3..90)
+//   - discovererUid: string (required, length 1..128, == request.auth.uid)
+//   - discovererName: string (required, length 1..24)
+//   - discovererAvatar: string (required, ^(av-0[1-8]|dog-ngao-(husky-bom|corgi-tennis|pug-no-nao))$)
+//   - topic: string (required, enum: 'all' | 'food' | 'places' | 'genz' | 'movies')
+//   - wittyComment: string (required, length 0..180)
+//   - discoveredAt: int (required, epoch ms > 0 && <= 4102444800000)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Shared Helper Functions
+    // ===============================================================
+
+    // Verify the caller is authenticated (e.g. Firebase Anonymous Auth)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Verify the caller matches a specific UID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify uid field matches the caller on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verify uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate the incoming document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Ensure specified fields were not added, removed, or modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate 6-character uppercase alphanumeric room code (Catan, BANG!, UNO)
+    function isValidRoomId(roomId) {
+      return roomId is string && roomId.matches('^[A-Z0-9]{6}$');
+    }
+
+    // Validate a Firebase Auth UID string with DoS length bounds
+    function isValidUid(uid) {
+      return uid is string && uid.size() >= 1 && uid.size() <= 128;
+    }
+
+    // Validate allowed room lifecycle transitions (cannot jump straight from lobby to finished)
+    function isValidStatusTransition(prevStatus, nextStatus) {
+      return (prevStatus == 'lobby' && nextStatus in ['lobby', 'playing'])
+        || (prevStatus == 'playing' && nextStatus in ['playing', 'finished', 'lobby'])
+        || (prevStatus == 'finished' && nextStatus in ['finished', 'lobby', 'playing']);
+    }
+
+    // Check if caller is currently seated in the existing room document
+    function isSeatedParticipant() {
+      return isAuthenticated() && request.auth.uid in resource.data.participantUids;
+    }
+
+    // Same exact set of participants (order-independent to support turn-order shuffling at game start)
+    function hasSameParticipants() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return nextUids.size() == prevUids.size()
+        && prevUids.hasAll(nextUids)
+        && nextUids.hasAll(prevUids);
+    }
+
+    // ===============================================================
+    // Catan Online Validators & Update Paths (PRESERVED VERBATIM)
+    // ===============================================================
+
+    // Deep inspection of participantUids: 1..4 unique, valid UID strings
+    function isValidParticipantUids(uids) {
+      return uids is list
+        && uids.size() >= 1
+        && uids.size() <= 4
+        && isValidUid(uids[0])
+        && (uids.size() < 2 || isValidUid(uids[1]))
+        && (uids.size() < 3 || isValidUid(uids[2]))
+        && (uids.size() < 4 || isValidUid(uids[3]))
+        && uids.toSet().size() == uids.size();
+    }
+
+    function isValidCatanRoom(data, roomId) {
+      let exactFields = [
+        'roomId',
+        'hostUid',
+        'participantUids',
+        'status',
+        'maxPlayers',
+        'mapMode',
+        'victoryTarget',
+        'version',
+        'createdAt',
+        'updatedAt',
+        'lastActorUid',
+        'stateJson'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidRoomId(data.roomId)
+        && data.roomId == roomId
+        && isValidUid(data.hostUid)
+        && isValidParticipantUids(data.participantUids)
+        && data.hostUid in data.participantUids
+        && data.status is string
+        && data.status in ['lobby', 'playing', 'finished']
+        && data.maxPlayers is int
+        && data.maxPlayers >= 2
+        && data.maxPlayers <= 4
+        && data.mapMode is string
+        && data.mapMode in ['classic', 'random']
+        && data.victoryTarget is int
+        && data.victoryTarget >= 8
+        && data.victoryTarget <= 12
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 1000000000
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.createdAt <= 4102444800000
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt
+        && data.updatedAt <= 4102444800000
+        && isValidUid(data.lastActorUid)
+        && isOwner(data.lastActorUid)
+        && data.stateJson is string
+        && data.stateJson.size() >= 2
+        && data.stateJson.size() <= 260000;
+    }
+
+    // Non-host seated participant leaving an open lobby (removes only themselves; cannot alter status/settings)
+    function isSelfLeavingLobby() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return resource.data.status == 'lobby'
+        && request.resource.data.status == 'lobby'
+        && !isOwner(resource.data.hostUid)
+        && areImmutableFieldsUnchanged(['maxPlayers', 'mapMode', 'victoryTarget'])
+        && nextUids.size() == prevUids.size() - 1
+        && !(request.auth.uid in nextUids)
+        && prevUids.hasAll(nextUids)
+        && resource.data.hostUid in nextUids;
+    }
+
+    // Host removing 1 non-host participant from an open lobby
+    function isHostRemovingParticipant() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return resource.data.status == 'lobby'
+        && request.resource.data.status == 'lobby'
+        && isOwner(resource.data.hostUid)
+        && nextUids.size() == prevUids.size() - 1
+        && prevUids.hasAll(nextUids)
+        && resource.data.hostUid in nextUids;
+    }
+
+    // Path A: Seated participant updating game/lobby state, leaving lobby, or host kicking 1 participant
+    function isValidSeatedUpdate() {
+      let settingsAllowed = resource.data.status != 'playing'
+        || areImmutableFieldsUnchanged(['maxPlayers', 'mapMode', 'victoryTarget']);
+      return isSeatedParticipant()
+        && isValidStatusTransition(resource.data.status, request.resource.data.status)
+        && settingsAllowed
+        && (hasSameParticipants() || isSelfLeavingLobby() || isHostRemovingParticipant());
+    }
+
+    // Path B: Unseated authenticated user joining an open, non-full lobby
+    function isValidLobbyJoinUpdate() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return !isSeatedParticipant()
+        && resource.data.status == 'lobby'
+        && request.resource.data.status == 'lobby'
+        && areImmutableFieldsUnchanged(['maxPlayers', 'mapMode', 'victoryTarget'])
+        && prevUids.size() < resource.data.maxPlayers
+        && nextUids.size() == prevUids.size() + 1
+        && nextUids.hasAll(prevUids)
+        && request.auth.uid in nextUids;
+    }
+
+    // ===============================================================
+    // BANG! Online Domain Validators & Update Paths (PRESERVED VERBATIM)
+    // ===============================================================
+
+    // Deep inspection of BANG! participantUids: 1..7 unique, valid UID strings
+    function isValidBangParticipantUids(uids) {
+      return uids is list
+        && uids.size() >= 1
+        && uids.size() <= 7
+        && isValidUid(uids[0])
+        && (uids.size() < 2 || isValidUid(uids[1]))
+        && (uids.size() < 3 || isValidUid(uids[2]))
+        && (uids.size() < 4 || isValidUid(uids[3]))
+        && (uids.size() < 5 || isValidUid(uids[4]))
+        && (uids.size() < 6 || isValidUid(uids[5]))
+        && (uids.size() < 7 || isValidUid(uids[6]))
+        && uids.toSet().size() == uids.size();
+    }
+
+    // Validate BANG! room schema (called on BOTH create and update)
+    function isValidBangRoom(data, roomId) {
+      let exactFields = [
+        'roomId',
+        'hostUid',
+        'participantUids',
+        'status',
+        'maxPlayers',
+        'dodgeCity',
+        'charPickMode',
+        'version',
+        'createdAt',
+        'updatedAt',
+        'lastActorUid',
+        'stateJson'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidRoomId(data.roomId)
+        && data.roomId == roomId
+        && isValidUid(data.hostUid)
+        && isValidBangParticipantUids(data.participantUids)
+        && data.hostUid in data.participantUids
+        && data.status is string
+        && data.status in ['lobby', 'playing', 'finished']
+        && data.maxPlayers is int
+        && data.maxPlayers >= 2
+        && data.maxPlayers <= 7
+        && data.dodgeCity is bool
+        && data.charPickMode is string
+        && data.charPickMode in ['choose2', 'random']
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 1000000000
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.createdAt <= 4102444800000
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt
+        && data.updatedAt <= 4102444800000
+        && isValidUid(data.lastActorUid)
+        && isOwner(data.lastActorUid)
+        && data.stateJson is string
+        && data.stateJson.size() >= 2
+        && data.stateJson.size() <= 320000;
+    }
+
+    // Non-host seated participant leaving an open BANG! lobby (removes only self; settings & status unchanged)
+    function isBangSelfLeavingLobby() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return resource.data.status == 'lobby'
+        && request.resource.data.status == 'lobby'
+        && !isOwner(resource.data.hostUid)
+        && areImmutableFieldsUnchanged(['maxPlayers', 'dodgeCity', 'charPickMode'])
+        && nextUids.size() == prevUids.size() - 1
+        && !(request.auth.uid in nextUids)
+        && prevUids.hasAll(nextUids)
+        && resource.data.hostUid in nextUids;
+    }
+
+    // Host removing 1 non-host participant from an open BANG! lobby (host must remain seated)
+    function isBangHostRemovingParticipant() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return resource.data.status == 'lobby'
+        && request.resource.data.status == 'lobby'
+        && isOwner(resource.data.hostUid)
+        && nextUids.size() == prevUids.size() - 1
+        && prevUids.hasAll(nextUids)
+        && resource.data.hostUid in nextUids;
+    }
+
+    // Path A: Seated BANG! participant updating state, self-leaving lobby, or host kicking 1 participant
+    // Room settings are immutable while playing and for non-host participants.
+    function isValidBangSeatedUpdate() {
+      let settingsAllowed = (resource.data.status != 'playing' && isOwner(resource.data.hostUid))
+        || areImmutableFieldsUnchanged(['maxPlayers', 'dodgeCity', 'charPickMode']);
+      return isSeatedParticipant()
+        && isValidStatusTransition(resource.data.status, request.resource.data.status)
+        && settingsAllowed
+        && (hasSameParticipants() || isBangSelfLeavingLobby() || isBangHostRemovingParticipant());
+    }
+
+    // Path B: Unseated authenticated user joining an open, non-full BANG! lobby
+    function isValidBangLobbyJoinUpdate() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return !isSeatedParticipant()
+        && resource.data.status == 'lobby'
+        && request.resource.data.status == 'lobby'
+        && areImmutableFieldsUnchanged(['maxPlayers', 'dodgeCity', 'charPickMode'])
+        && prevUids.size() < resource.data.maxPlayers
+        && nextUids.size() == prevUids.size() + 1
+        && nextUids.hasAll(prevUids)
+        && request.auth.uid in nextUids;
+    }
+
+    // Verify caller is seated in an existing BANG! parent room (blocks orphaned subcollection access)
+    function isBangRoomParticipant(roomId) {
+      let roomPath = /databases/$(database)/documents/bang_rooms/$(roomId);
+      return isAuthenticated()
+        && isValidRoomId(roomId)
+        && exists(roomPath)
+        && get(roomPath).data.participantUids is list
+        && request.auth.uid in get(roomPath).data.participantUids;
+    }
+
+    // Validate chat/emote message document ID length (checked on get & create; omitted on list so queries succeed)
+    function isValidMessageId(msgId) {
+      return msgId is string && msgId.size() >= 1 && msgId.size() <= 64;
+    }
+
+    // Validate append-only BANG! chat/emote message payload
+    function isValidBangMessage(data) {
+      let exactFields = [
+        'uid',
+        'name',
+        'text',
+        'kind',
+        'createdAt'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidUid(data.uid)
+        && isOwner(data.uid)
+        && uidUnchanged()
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 32
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 240
+        && data.kind is string
+        && data.kind in ['chat', 'emote']
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.createdAt <= 4102444800000;
+    }
+
+    // Validate owner-only BANG! cowboy profile & stats (called on BOTH create and update)
+    function isValidBangProfile(data, uid) {
+      let exactFields = [
+        'uid',
+        'name',
+        'avatarColor',
+        'games',
+        'wins',
+        'kills',
+        'updatedAt'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidUid(data.uid)
+        && data.uid == uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 28
+        && data.avatarColor is string
+        && data.avatarColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.games is int
+        && data.games >= 0
+        && data.games <= 1000000
+        && data.wins is int
+        && data.wins >= 0
+        && data.wins <= data.games
+        && data.kills is int
+        && data.kills >= 0
+        && data.kills <= 10000000
+        && data.updatedAt is int
+        && data.updatedAt > 0
+        && data.updatedAt <= 4102444800000;
+    }
+
+    // ===============================================================
+    // UNO Online Domain Validators & Update Paths
+    // ===============================================================
+
+    // Deep inspection of UNO participantUids: 1..6 unique, valid UID strings
+    function isValidUnoParticipantUids(uids) {
+      return uids is list
+        && uids.size() >= 1
+        && uids.size() <= 6
+        && isValidUid(uids[0])
+        && (uids.size() < 2 || isValidUid(uids[1]))
+        && (uids.size() < 3 || isValidUid(uids[2]))
+        && (uids.size() < 4 || isValidUid(uids[3]))
+        && (uids.size() < 5 || isValidUid(uids[4]))
+        && (uids.size() < 6 || isValidUid(uids[5]))
+        && uids.toSet().size() == uids.size();
+    }
+
+    // Validate UNO room schema (called on BOTH create and update)
+    function isValidUnoRoom(data, roomId) {
+      let exactFields = [
+        'roomId',
+        'hostUid',
+        'participantUids',
+        'status',
+        'maxPlayers',
+        'botCount',
+        'version',
+        'createdAt',
+        'updatedAt',
+        'hostHeartbeatAt',
+        'lastActorUid',
+        'publicStateJson'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidRoomId(data.roomId)
+        && data.roomId == roomId
+        && isValidUid(data.hostUid)
+        && isValidUnoParticipantUids(data.participantUids)
+        && data.hostUid in data.participantUids
+        && data.status is string
+        && data.status in ['lobby', 'playing', 'finished']
+        && data.maxPlayers is int
+        && data.maxPlayers >= 2
+        && data.maxPlayers <= 6
+        && data.botCount is int
+        && data.botCount >= 0
+        && data.botCount <= 5
+        && data.participantUids.size() + data.botCount <= data.maxPlayers
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 1000000000
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.createdAt <= 4102444800000
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt
+        && data.updatedAt <= 4102444800000
+        && data.hostHeartbeatAt is int
+        && data.hostHeartbeatAt >= data.createdAt
+        && data.hostHeartbeatAt <= 4102444800000
+        && isValidUid(data.lastActorUid)
+        && isOwner(data.lastActorUid)
+        && data.publicStateJson is string
+        && data.publicStateJson.size() >= 2
+        && data.publicStateJson.size() <= 120000;
+    }
+
+    // Host removing 1 non-host participant from an open UNO lobby (host remains seated)
+    function isUnoHostKickingParticipant() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return resource.data.status == 'lobby'
+        && request.resource.data.status == 'lobby'
+        && isOwner(resource.data.hostUid)
+        && areImmutableFieldsUnchanged(['hostUid'])
+        && nextUids.size() == prevUids.size() - 1
+        && prevUids.hasAll(nextUids)
+        && resource.data.hostUid in nextUids;
+    }
+
+    // Host voluntarily handing off host role to another seated participant
+    // (either keeping same participants OR removing only themselves when >= 2 participants)
+    function isUnoHostVoluntaryHandoff() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      let hostSelfRemoving = prevUids.size() >= 2
+        && nextUids.size() == prevUids.size() - 1
+        && !(resource.data.hostUid in nextUids)
+        && prevUids.hasAll(nextUids)
+        && request.resource.data.hostUid in nextUids;
+      return isOwner(resource.data.hostUid)
+        && request.resource.data.hostUid in prevUids
+        && request.resource.data.hostUid != resource.data.hostUid
+        && (hasSameParticipants() || hostSelfRemoving);
+    }
+
+    // Path A: Current Host updating game/lobby state, kicking 1 lobby guest, or handing off host
+    function isValidUnoHostUpdate() {
+      let settingsAllowed = resource.data.status != 'playing'
+        || areImmutableFieldsUnchanged(['maxPlayers']);
+      let sameHostValid = areImmutableFieldsUnchanged(['hostUid'])
+        && (hasSameParticipants() || isUnoHostKickingParticipant());
+      return isOwner(resource.data.hostUid)
+        && isValidStatusTransition(resource.data.status, request.resource.data.status)
+        && settingsAllowed
+        && (sameHostValid || isUnoHostVoluntaryHandoff());
+    }
+
+    // Path B: Unseated authenticated user joining an open, non-full UNO lobby
+    function isValidUnoLobbyJoinUpdate() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return !isSeatedParticipant()
+        && resource.data.status == 'lobby'
+        && request.resource.data.status == 'lobby'
+        && areImmutableFieldsUnchanged(['hostUid', 'maxPlayers', 'botCount', 'hostHeartbeatAt'])
+        && prevUids.size() + resource.data.botCount < resource.data.maxPlayers
+        && nextUids.size() == prevUids.size() + 1
+        && nextUids.hasAll(prevUids)
+        && request.auth.uid in nextUids;
+    }
+
+    // Path C: Non-host seated participant leaving an open UNO lobby (removes only themselves)
+    function isValidUnoLobbySelfLeaveUpdate() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return isSeatedParticipant()
+        && !isOwner(resource.data.hostUid)
+        && resource.data.status == 'lobby'
+        && request.resource.data.status == 'lobby'
+        && areImmutableFieldsUnchanged(['hostUid', 'maxPlayers', 'botCount', 'hostHeartbeatAt'])
+        && nextUids.size() == prevUids.size() - 1
+        && !(request.auth.uid in nextUids)
+        && prevUids.hasAll(nextUids)
+        && resource.data.hostUid in nextUids;
+    }
+
+    // Path D: Seated non-host participant taking over host when current host is stale (>= 12s server clock)
+    function isValidUnoStaleHostMigrationUpdate() {
+      return isSeatedParticipant()
+        && !isOwner(resource.data.hostUid)
+        && isOwner(request.resource.data.hostUid)
+        && resource.data.hostHeartbeatAt is int
+        && request.time.toMillis() - resource.data.hostHeartbeatAt >= 12000
+        && areImmutableFieldsUnchanged([
+          'participantUids',
+          'status',
+          'maxPlayers',
+          'botCount',
+          'publicStateJson'
+        ]);
+    }
+
+    // Verify caller is current host of an existing UNO parent room (blocks orphaned subcollection access)
+    function isUnoRoomHost(roomId) {
+      let roomPath = /databases/$(database)/documents/uno_rooms/$(roomId);
+      return isAuthenticated()
+        && isValidRoomId(roomId)
+        && exists(roomPath)
+        && get(roomPath).data.hostUid == request.auth.uid;
+    }
+
+    // Verify caller is seated in an existing UNO parent room (blocks orphaned subcollection access)
+    function isUnoRoomParticipant(roomId) {
+      let roomPath = /databases/$(database)/documents/uno_rooms/$(roomId);
+      return isAuthenticated()
+        && isValidRoomId(roomId)
+        && exists(roomPath)
+        && get(roomPath).data.participantUids is list
+        && request.auth.uid in get(roomPath).data.participantUids;
+    }
+
+    // Verify caller can read a specific private UNO hand (host OR seated owner of that hand)
+    function canReadUnoHand(roomId, playerUid) {
+      let roomPath = /databases/$(database)/documents/uno_rooms/$(roomId);
+      return isAuthenticated()
+        && isValidRoomId(roomId)
+        && isValidUid(playerUid)
+        && exists(roomPath)
+        && (get(roomPath).data.hostUid == request.auth.uid
+            || (request.auth.uid == playerUid
+                && get(roomPath).data.participantUids is list
+                && request.auth.uid in get(roomPath).data.participantUids));
+    }
+
+    // Verify caller is current host of existing UNO room AND target playerUid is seated in that room
+    function isUnoHostTargetParticipant(roomId, playerUid) {
+      let roomPath = /databases/$(database)/documents/uno_rooms/$(roomId);
+      return isAuthenticated()
+        && isValidRoomId(roomId)
+        && isValidUid(playerUid)
+        && exists(roomPath)
+        && get(roomPath).data.hostUid == request.auth.uid
+        && get(roomPath).data.participantUids is list
+        && playerUid in get(roomPath).data.participantUids;
+    }
+
+    // Validate private UNO player hand document (called on BOTH create and update)
+    function isValidUnoHand(data, playerUid) {
+      let exactFields = [
+        'uid',
+        'version',
+        'updatedAt',
+        'handJson'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidUid(data.uid)
+        && data.uid == playerUid
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 1000000000
+        && data.updatedAt is int
+        && data.updatedAt > 0
+        && data.updatedAt <= 4102444800000
+        && data.handJson is string
+        && data.handJson.size() >= 2
+        && data.handJson.size() <= 30000;
+    }
+
+    // Validate host-only UNO private deck & bot hands document (called on BOTH create and update)
+    function isValidUnoPrivateDeck(data) {
+      let exactFields = [
+        'version',
+        'updatedAt',
+        'drawPileJson',
+        'secretStateJson'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 1000000000
+        && data.updatedAt is int
+        && data.updatedAt > 0
+        && data.updatedAt <= 4102444800000
+        && data.drawPileJson is string
+        && data.drawPileJson.size() >= 2
+        && data.drawPileJson.size() <= 40000
+        && data.secretStateJson is string
+        && data.secretStateJson.size() >= 2
+        && data.secretStateJson.size() <= 60000;
+    }
+
+    // Validate UNO action document ID length (checked on get/create/delete; omitted on list so queries succeed)
+    function isValidUnoActionId(actionId) {
+      return actionId is string && actionId.size() >= 1 && actionId.size() <= 64;
+    }
+
+    // Validate UNO player intent payload (append-only; host deletes after processing)
+    function isValidUnoAction(data) {
+      let exactFields = [
+        'uid',
+        'kind',
+        'payloadJson',
+        'createdAt',
+        'clientSeq'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidUid(data.uid)
+        && isOwner(data.uid)
+        && uidUnchanged()
+        && data.kind is string
+        && data.kind in [
+          'play',
+          'jump_in',
+          'draw',
+          'keep_drawn',
+          'first_wild',
+          'call_uno',
+          'catch_uno',
+          'emote',
+          'chat',
+          'profile',
+          'reclaim',
+          'heartbeat',
+          'leave'
+        ]
+        && data.payloadJson is string
+        && data.payloadJson.size() >= 2
+        && data.payloadJson.size() <= 1000
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.createdAt <= 4102444800000
+        && data.clientSeq is int
+        && data.clientSeq >= 0
+        && data.clientSeq <= 1000000000;
+    }
+
+    // ===============================================================
+    // Nối Từ Online Domain Validators & Update Paths
+    // ===============================================================
+
+    // Validate 5-character uppercase alphanumeric Nối Từ room code
+    function isValidNoituRoomId(roomId) {
+      return roomId is string && roomId.matches('^[A-Z0-9]{5}$');
+    }
+
+    // Validate Nối Từ avatar ID: 8 cat avatars (av-01..av-08) + 3 Dog Ngáo avatars
+    function isValidNoituAvatar(avatar) {
+      return avatar is string
+        && avatar.size() >= 5
+        && avatar.size() <= 32
+        && avatar.matches('^(av-0[1-8]|dog-ngao-(husky-bom|corgi-tennis|pug-no-nao))$');
+    }
+
+    // Deep inspection of Nối Từ participantUids: 1..6 unique, valid UID strings
+    function isValidNoituParticipantUids(uids) {
+      return uids is list
+        && uids.size() >= 1
+        && uids.size() <= 6
+        && isValidUid(uids[0])
+        && (uids.size() < 2 || isValidUid(uids[1]))
+        && (uids.size() < 3 || isValidUid(uids[2]))
+        && (uids.size() < 4 || isValidUid(uids[3]))
+        && (uids.size() < 5 || isValidUid(uids[4]))
+        && (uids.size() < 6 || isValidUid(uids[5]))
+        && uids.toSet().size() == uids.size();
+    }
+
+    // Validate Nối Từ room schema (called on BOTH create and update)
+    function isValidNoituRoom(data, roomId) {
+      let exactFields = [
+        'roomId',
+        'roomName',
+        'hostUid',
+        'participantUids',
+        'isPublic',
+        'status',
+        'maxPlayers',
+        'maxHearts',
+        'turnSeconds',
+        'aiMode',
+        'playerCount',
+        'version',
+        'createdAt',
+        'updatedAt',
+        'lastActorUid',
+        'stateJson'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidNoituRoomId(data.roomId)
+        && data.roomId == roomId
+        && data.roomName is string
+        && data.roomName.size() >= 1
+        && data.roomName.size() <= 36
+        && isValidUid(data.hostUid)
+        && isValidNoituParticipantUids(data.participantUids)
+        && data.hostUid in data.participantUids
+        && data.isPublic is bool
+        && data.status is string
+        && data.status in ['lobby', 'playing', 'finished']
+        && data.maxPlayers is int
+        && data.maxPlayers >= 2
+        && data.maxPlayers <= 6
+        && data.participantUids.size() <= data.maxPlayers
+        && data.maxHearts is int
+        && data.maxHearts >= 1
+        && data.maxHearts <= 3
+        && data.turnSeconds is int
+        && data.turnSeconds >= 10
+        && data.turnSeconds <= 20
+        && data.aiMode is string
+        && data.aiMode in ['balanced', 'genz']
+        && data.playerCount is int
+        && data.playerCount >= 1
+        && data.playerCount <= 6
+        && data.playerCount == data.participantUids.size()
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 1000000000
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.createdAt <= 4102444800000
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt
+        && data.updatedAt <= 4102444800000
+        && isValidUid(data.lastActorUid)
+        && isOwner(data.lastActorUid)
+        && data.stateJson is string
+        && data.stateJson.size() >= 2
+        && data.stateJson.size() <= 180000;
+    }
+
+    // Path (a): Host Update — lobby settings, start match, play turns, rematch,
+    // voluntary host transfer to another seated participant, or removing disconnected/leaving players.
+    // Cannot force-add strangers (`prevUids.hasAll(nextUids)`).
+    // Room settings remain immutable while `resource.data.status == 'playing'`.
+    function isValidNoituHostUpdate() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      let settingsAllowed = resource.data.status != 'playing'
+        || areImmutableFieldsUnchanged([
+          'isPublic',
+          'maxPlayers',
+          'maxHearts',
+          'turnSeconds',
+          'aiMode'
+        ]);
+      return isOwner(resource.data.hostUid)
+        && isValidStatusTransition(resource.data.status, request.resource.data.status)
+        && settingsAllowed
+        && prevUids.hasAll(nextUids);
+    }
+
+    // Non-host seated participant removing ONLY themselves from participantUids (host remains seated)
+    function isNoituNonHostSelfLeaving() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return nextUids.size() == prevUids.size() - 1
+        && !(request.auth.uid in nextUids)
+        && prevUids.hasAll(nextUids)
+        && resource.data.hostUid in nextUids;
+    }
+
+    // Path (b): Seated non-host participant playing turns, finishing, voting rematch,
+    // toggling lobby ready/profile, or self-leaving.
+    // Room name, settings, and hostUid are strictly immutable for non-hosts.
+    function isValidNoituParticipantUpdate() {
+      let prevStatus = resource.data.status;
+      let nextStatus = request.resource.data.status;
+      let unchangedParticipants = areImmutableFieldsUnchanged(['participantUids']);
+      let selfLeaving = isNoituNonHostSelfLeaving();
+      let lobbyValid = prevStatus == 'lobby'
+        && nextStatus == 'lobby'
+        && (unchangedParticipants || selfLeaving);
+      let playingValid = prevStatus == 'playing'
+        && nextStatus in ['playing', 'finished']
+        && (unchangedParticipants || selfLeaving);
+      let finishedValid = prevStatus == 'finished'
+        && ((unchangedParticipants && nextStatus in ['finished', 'playing'])
+            || (selfLeaving && nextStatus == 'finished'));
+      return isSeatedParticipant()
+        && !isOwner(resource.data.hostUid)
+        && areImmutableFieldsUnchanged([
+          'roomName',
+          'isPublic',
+          'maxPlayers',
+          'maxHearts',
+          'turnSeconds',
+          'aiMode',
+          'hostUid'
+        ])
+        && (lobbyValid || playingValid || finishedValid);
+    }
+
+    // Path (c): Unseated authenticated user joining an open, non-full Nối Từ lobby
+    function isValidNoituLobbyJoinUpdate() {
+      let prevUids = resource.data.participantUids;
+      let nextUids = request.resource.data.participantUids;
+      return !isSeatedParticipant()
+        && resource.data.status == 'lobby'
+        && request.resource.data.status == 'lobby'
+        && areImmutableFieldsUnchanged([
+          'roomName',
+          'hostUid',
+          'isPublic',
+          'maxPlayers',
+          'maxHearts',
+          'turnSeconds',
+          'aiMode'
+        ])
+        && prevUids.size() < resource.data.maxPlayers
+        && nextUids.size() == prevUids.size() + 1
+        && nextUids.hasAll(prevUids)
+        && request.auth.uid in nextUids;
+    }
+
+    // Verify caller is authenticated and parent Nối Từ room exists (blocks orphaned subcollection access)
+    function noituRoomExists(roomId) {
+      return isAuthenticated()
+        && isValidNoituRoomId(roomId)
+        && exists(/databases/$(database)/documents/noitu_rooms/$(roomId));
+    }
+
+    // Verify caller is current host of an existing Nối Từ parent room (blocks orphaned subcollection access)
+    function isNoituRoomHost(roomId) {
+      let roomPath = /databases/$(database)/documents/noitu_rooms/$(roomId);
+      return isAuthenticated()
+        && isValidNoituRoomId(roomId)
+        && exists(roomPath)
+        && get(roomPath).data.hostUid == request.auth.uid;
+    }
+
+    // Validate Nối Từ reaction document ID (checked on get/create/delete; omitted on list for queries)
+    function isValidNoituReactionId(reactionId) {
+      return reactionId is string && reactionId.matches('^[A-Za-z0-9_-]{1,64}$');
+    }
+
+    // Validate append-only Nối Từ room reaction/sticker payload (players & spectators)
+    function isValidNoituReaction(data) {
+      let exactFields = [
+        'uid',
+        'name',
+        'avatar',
+        'stickerId',
+        'text',
+        'createdAt'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidUid(data.uid)
+        && isOwner(data.uid)
+        && uidUnchanged()
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 24
+        && isValidNoituAvatar(data.avatar)
+        && data.stickerId is string
+        && data.stickerId.size() >= 0
+        && data.stickerId.size() <= 40
+        && data.text is string
+        && data.text.size() >= 0
+        && data.text.size() <= 80
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.createdAt <= 4102444800000;
+    }
+
+    // Validate Nối Từ chat message document ID (checked on get/create/delete; omitted on list for queries)
+    function isValidNoituMsgId(msgId) {
+      return msgId is string && msgId.matches('^[A-Za-z0-9_-]{1,64}$');
+    }
+
+    // Validate append-only Nối Từ room chat message payload (players & spectators)
+    function isValidNoituMessage(data) {
+      let exactFields = [
+        'uid',
+        'name',
+        'avatar',
+        'text',
+        'role',
+        'createdAt'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidUid(data.uid)
+        && isOwner(data.uid)
+        && uidUnchanged()
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 24
+        && isValidNoituAvatar(data.avatar)
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 180
+        && data.role is string
+        && data.role in ['player', 'spectator']
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.createdAt <= 4102444800000;
+    }
+
+    // Validate Nối Từ spectator presence & opt-in document (called on BOTH create and update)
+    function isValidNoituSpectator(data, uid) {
+      let exactFields = [
+        'uid',
+        'name',
+        'avatar',
+        'wantPlayNext',
+        'updatedAt'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidUid(data.uid)
+        && data.uid == uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 24
+        && isValidNoituAvatar(data.avatar)
+        && data.wantPlayNext is bool
+        && data.updatedAt is int
+        && data.updatedAt > 0
+        && data.updatedAt <= 4102444800000;
+    }
+
+    // Validate Nối Từ global leaderboard player profile (called on BOTH create and update)
+    function isValidNoituPlayer(data, uid) {
+      let exactFields = [
+        'uid',
+        'name',
+        'avatar',
+        'wins',
+        'games',
+        'bestCombo',
+        'totalWords',
+        'rating',
+        'updatedAt'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidUid(data.uid)
+        && data.uid == uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 24
+        && isValidNoituAvatar(data.avatar)
+        && data.wins is int
+        && data.wins >= 0
+        && data.wins <= 100000
+        && data.games is int
+        && data.games >= 0
+        && data.games <= 200000
+        && data.games >= data.wins
+        && data.bestCombo is int
+        && data.bestCombo >= 0
+        && data.bestCombo <= 5000
+        && data.totalWords is int
+        && data.totalWords >= 0
+        && data.totalWords <= 500000
+        && data.rating is int
+        && data.rating >= 0
+        && data.rating <= 2000000
+        && data.rating == (data.wins * 100 + data.bestCombo * 15 + data.totalWords * 2)
+        && data.updatedAt is int
+        && data.updatedAt > 0
+        && data.updatedAt <= 4102444800000;
+    }
+
+    // Validate Nối Từ shared AI referee cache key (mode + optional topic + lowercase UTF-8 hex of 2-5 syllable word)
+    function isValidNoituAiWordKey(wordKey) {
+      return wordKey is string
+        && wordKey.matches('^(balanced|genz)(_(all|food|places|genz|movies))?_[0-9a-f]{4,180}$');
+    }
+
+    // Validate immutable Nối Từ shared AI referee cache entry (supports 2-5 syllable words & Topic mode)
+    function isValidNoituAiWord(data, wordKey) {
+      let exactFields = [
+        'wordKey',
+        'word',
+        'mode',
+        'valid',
+        'reason',
+        'wittyComment',
+        'createdAt',
+        'createdBy'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidNoituAiWordKey(data.wordKey)
+        && data.wordKey == wordKey
+        && data.word is string
+        && data.word.size() >= 3
+        && data.word.size() <= 90
+        && data.mode is string
+        && data.mode in ['balanced', 'genz']
+        && ((data.mode == 'balanced'
+              && data.wordKey.matches('^balanced(_(all|food|places|genz|movies))?_[0-9a-f]{4,180}$'))
+            || (data.mode == 'genz'
+              && data.wordKey.matches('^genz(_(all|food|places|genz|movies))?_[0-9a-f]{4,180}$')))
+        && data.valid is bool
+        && data.reason is string
+        && data.reason.size() >= 0
+        && data.reason.size() <= 180
+        && data.wittyComment is string
+        && data.wittyComment.size() >= 0
+        && data.wittyComment.size() <= 180
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.createdAt <= 4102444800000
+        && isValidUid(data.createdBy)
+        && isOwner(data.createdBy);
+    }
+
+    // Validate Sổ Tay Từ Hiếm word hash document ID (lowercase UTF-8 hex of normalized rare word)
+    function isValidNoituWordHash(wordHash) {
+      return wordHash is string && wordHash.matches('^[0-9a-f]{4,180}$');
+    }
+
+    // Validate immutable Sổ Tay Từ Hiếm rare word discovery entry
+    function isValidNoituWordDex(data, wordHash) {
+      let exactFields = [
+        'wordHash',
+        'word',
+        'discovererUid',
+        'discovererName',
+        'discovererAvatar',
+        'topic',
+        'wittyComment',
+        'discoveredAt'
+      ];
+      return hasRequiredFields(exactFields)
+        && hasOnlyAllowedFields(exactFields)
+        && isValidNoituWordHash(data.wordHash)
+        && data.wordHash == wordHash
+        && data.word is string
+        && data.word.size() >= 3
+        && data.word.size() <= 90
+        && isValidUid(data.discovererUid)
+        && isOwner(data.discovererUid)
+        && data.discovererName is string
+        && data.discovererName.size() >= 1
+        && data.discovererName.size() <= 24
+        && isValidNoituAvatar(data.discovererAvatar)
+        && data.topic is string
+        && data.topic in ['all', 'food', 'places', 'genz', 'movies']
+        && data.wittyComment is string
+        && data.wittyComment.size() >= 0
+        && data.wittyComment.size() <= 180
+        && data.discoveredAt is int
+        && data.discoveredAt > 0
+        && data.discoveredAt <= 4102444800000;
+    }
+
+    // ===============================================================
+    // Collection Rules: Catan Online (PRESERVED VERBATIM)
+    // ===============================================================
+
+    match /catan_rooms/{roomId} {
+      // Prevent room code enumeration and scraping
+      allow list: if false;
+
+      // Authenticated players who know the 6-char room code may read the room
+      allow get: if isAuthenticated() && isValidRoomId(roomId);
+
+      // Authenticated user creates a new lobby room as sole initial participant and host
+      allow create: if isAuthenticated()
+        && isValidRoomId(roomId)
+        && isValidCatanRoom(request.resource.data, roomId)
+        && isOwner(request.resource.data.hostUid)
+        && request.resource.data.participantUids == [request.auth.uid]
+        && request.resource.data.status == 'lobby'
+        && request.resource.data.version == 1;
+
+      // Seated participant game/lobby updates OR new player joining an open lobby
+      allow update: if isAuthenticated()
+        && isValidRoomId(roomId)
+        && isValidCatanRoom(request.resource.data, roomId)
+        && areImmutableFieldsUnchanged(['roomId', 'createdAt', 'hostUid'])
+        && request.resource.data.version > resource.data.version
+        && request.resource.data.updatedAt >= resource.data.updatedAt
+        && (isValidSeatedUpdate() || isValidLobbyJoinUpdate());
+
+      // Only the room host may delete the room
+      allow delete: if isValidRoomId(roomId)
+        && isOwner(resource.data.hostUid);
+    }
+
+    // ===============================================================
+    // Collection Rules: BANG! Online (PRESERVED VERBATIM)
+    // ===============================================================
+
+    match /bang_rooms/{roomId} {
+      // Prevent room code enumeration and scraping
+      allow list: if false;
+
+      // Authenticated players who know the 6-char room code may read the room
+      allow get: if isAuthenticated() && isValidRoomId(roomId);
+
+      // Authenticated user creates a new lobby room as sole initial participant and host
+      allow create: if isAuthenticated()
+        && isValidRoomId(roomId)
+        && isValidBangRoom(request.resource.data, roomId)
+        && isOwner(request.resource.data.hostUid)
+        && request.resource.data.participantUids == [request.auth.uid]
+        && request.resource.data.status == 'lobby'
+        && request.resource.data.version == 1;
+
+      // Seated participant game/lobby updates OR unseated user joining an open, non-full lobby
+      allow update: if isAuthenticated()
+        && isValidRoomId(roomId)
+        && isValidBangRoom(request.resource.data, roomId)
+        && areImmutableFieldsUnchanged(['roomId', 'createdAt', 'hostUid'])
+        && request.resource.data.version > resource.data.version
+        && request.resource.data.updatedAt >= resource.data.updatedAt
+        && (isValidBangSeatedUpdate() || isValidBangLobbyJoinUpdate());
+
+      // Only the room host may delete the room
+      allow delete: if isValidRoomId(roomId)
+        && isOwner(resource.data.hostUid);
+
+      // Append-only chat/emote subcollection for seated room participants
+      match /messages/{msgId} {
+        allow get: if isBangRoomParticipant(roomId)
+          && isValidMessageId(msgId);
+
+        // Omit msgId predicate on list so collection queries (orderBy/limit) succeed
+        allow list: if isBangRoomParticipant(roomId);
+
+        allow create: if isBangRoomParticipant(roomId)
+          && isValidMessageId(msgId)
+          && isValidBangMessage(request.resource.data);
+
+        // Strictly append-only: messages cannot be edited or deleted
+        allow update, delete: if false;
+      }
+    }
+
+    match /bang_profiles/{uid} {
+      // Prevent enumerating player profiles
+      allow list: if false;
+
+      // Owner-only read
+      allow get: if isOwner(uid) && isValidUid(uid);
+
+      // Owner-only profile creation with strict schema & stats validation
+      allow create: if isOwner(uid)
+        && isValidUid(uid)
+        && uidUnchanged()
+        && isValidBangProfile(request.resource.data, uid);
+
+      // Owner-only profile update with strict schema validation, immutable uid, and non-decreasing updatedAt
+      allow update: if isOwner(uid)
+        && isValidUid(uid)
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['uid'])
+        && isValidBangProfile(request.resource.data, uid)
+        && request.resource.data.updatedAt >= resource.data.updatedAt;
+
+      // Owner-only profile deletion
+      allow delete: if isOwner(uid) && isValidUid(uid);
+    }
+
+    // ===============================================================
+    // Collection Rules: UNO Online (PRESERVED VERBATIM)
+    // ===============================================================
+
+    match /uno_rooms/{roomId} {
+      // Prevent room code enumeration and scraping
+      allow list: if false;
+
+      // Authenticated players who know the 6-char room code may read public room state
+      allow get: if isAuthenticated() && isValidRoomId(roomId);
+
+      // Authenticated user creates a new lobby room as sole initial participant and host
+      allow create: if isAuthenticated()
+        && isValidRoomId(roomId)
+        && isValidUnoRoom(request.resource.data, roomId)
+        && isOwner(request.resource.data.hostUid)
+        && request.resource.data.participantUids == [request.auth.uid]
+        && request.resource.data.status == 'lobby'
+        && request.resource.data.version == 1;
+
+      // Host update, lobby join, lobby self-leave, or server-clock-verified stale-host migration
+      allow update: if isAuthenticated()
+        && isValidRoomId(roomId)
+        && isValidUnoRoom(request.resource.data, roomId)
+        && areImmutableFieldsUnchanged(['roomId', 'createdAt'])
+        && request.resource.data.version > resource.data.version
+        && request.resource.data.updatedAt >= resource.data.updatedAt
+        && request.resource.data.hostHeartbeatAt >= resource.data.hostHeartbeatAt
+        && (isValidUnoHostUpdate()
+            || isValidUnoLobbyJoinUpdate()
+            || isValidUnoLobbySelfLeaveUpdate()
+            || isValidUnoStaleHostMigrationUpdate());
+
+      // Only the current room host may delete the room
+      allow delete: if isValidRoomId(roomId)
+        && isOwner(resource.data.hostUid);
+
+      // Private player hands (anti-peek: readable only by that player or current room host)
+      match /hands/{playerUid} {
+        allow get: if canReadUnoHand(roomId, playerUid);
+
+        // Host-only list for Host Migration state recovery; non-host guests cannot list hands
+        allow list: if isUnoRoomHost(roomId);
+
+        allow create: if isUnoHostTargetParticipant(roomId, playerUid)
+          && isValidUnoHand(request.resource.data, playerUid);
+
+        allow update: if isUnoHostTargetParticipant(roomId, playerUid)
+          && uidNotModified()
+          && areImmutableFieldsUnchanged(['uid'])
+          && isValidUnoHand(request.resource.data, playerUid)
+          && request.resource.data.version >= resource.data.version
+          && request.resource.data.updatedAt >= resource.data.updatedAt;
+
+        allow delete: if isValidUid(playerUid)
+          && isUnoRoomHost(roomId);
+      }
+
+      // Host-only private draw pile & bot hands (strictly single doc 'deck')
+      match /private/{docId} {
+        allow list: if false;
+
+        allow get: if docId == 'deck'
+          && isUnoRoomHost(roomId);
+
+        allow create: if docId == 'deck'
+          && isUnoRoomHost(roomId)
+          && isValidUnoPrivateDeck(request.resource.data);
+
+        allow update: if docId == 'deck'
+          && isUnoRoomHost(roomId)
+          && isValidUnoPrivateDeck(request.resource.data)
+          && request.resource.data.version >= resource.data.version
+          && request.resource.data.updatedAt >= resource.data.updatedAt;
+
+        allow delete: if docId == 'deck'
+          && isUnoRoomHost(roomId);
+      }
+
+      // Player action intent queue processed & cleaned up by the room host
+      match /actions/{actionId} {
+        allow get: if isUnoRoomParticipant(roomId)
+          && isValidUnoActionId(actionId);
+
+        // Omit actionId predicate on list so ordered collection queries (orderBy/limit) succeed
+        allow list: if isUnoRoomParticipant(roomId);
+
+        allow create: if isUnoRoomParticipant(roomId)
+          && isValidUnoActionId(actionId)
+          && isValidUnoAction(request.resource.data);
+
+        // Actions are immutable once submitted
+        allow update: if false;
+
+        // Only the current room host may delete processed action documents
+        allow delete: if isUnoRoomHost(roomId)
+          && isValidUnoActionId(actionId);
+      }
+    }
+
+    // ===============================================================
+    // Collection Rules: Mèo Nổ Online (PRESERVED VERBATIM — Server-Only)
+    // ===============================================================
+
+    // Rooms & Lobby State (`meo_no_rooms/{roomCode}`)
+    // Contains secret `seats[].sessionTokenHash` credentials; backend-only.
+    match /meo_no_rooms/{roomCode} {
+      allow read, write: if false;
+    }
+
+    // Authoritative Match State (`meo_no_matches/{roomCode}`)
+    // Contains full hidden `deck[]`, bomb positions, and all players' `hand[]`.
+    // Strictly denied to all clients to enforce 100% anti-cheat isolation.
+    match /meo_no_matches/{roomCode} {
+      allow read, write: if false;
+    }
+
+    // Match History & End-of-Game Awards (`meo_no_match_history/{matchId}`)
+    // Written exclusively by the authoritative game server upon match finish.
+    match /meo_no_match_history/{matchId} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Collection Rules: Nối Từ Online
+    // ===============================================================
+
+    match /noitu_rooms/{roomId} {
+      // Authenticated players who know the 5-char room code or invite link may fetch it
+      allow get: if isAuthenticated() && isValidNoituRoomId(roomId);
+
+      // Public Lobby browser query ONLY (`where('isPublic', '==', true), where('status', '==', 'lobby')`)
+      // Strictly denies enumeration of private or active/finished rooms
+      allow list: if isAuthenticated()
+        && resource.data.isPublic == true
+        && resource.data.status == 'lobby';
+
+      // Authenticated user creates a new lobby room as sole initial participant and host
+      allow create: if isAuthenticated()
+        && isValidNoituRoomId(roomId)
+        && isValidNoituRoom(request.resource.data, roomId)
+        && isOwner(request.resource.data.hostUid)
+        && request.resource.data.participantUids == [request.auth.uid]
+        && request.resource.data.playerCount == 1
+        && request.resource.data.status == 'lobby'
+        && request.resource.data.version == 1;
+
+      // Host update, seated non-host participant update, OR unseated lobby join
+      allow update: if isAuthenticated()
+        && isValidNoituRoomId(roomId)
+        && isValidNoituRoom(request.resource.data, roomId)
+        && areImmutableFieldsUnchanged(['roomId', 'createdAt'])
+        && request.resource.data.version > resource.data.version
+        && request.resource.data.updatedAt >= resource.data.updatedAt
+        && (isValidNoituHostUpdate()
+            || isValidNoituParticipantUpdate()
+            || isValidNoituLobbyJoinUpdate());
+
+      // Only the current room host may delete the room
+      allow delete: if isAuthenticated()
+        && isValidNoituRoomId(roomId)
+        && isOwner(resource.data.hostUid);
+
+      // Append-only reactions/stickers subcollection for BOTH players and spectators
+      match /reactions/{reactionId} {
+        allow get: if noituRoomExists(roomId)
+          && isValidNoituReactionId(reactionId);
+
+        // Omit reactionId predicate on list so ordered collection queries (`orderBy('createdAt', 'desc'), limit(20)`) succeed
+        allow list: if noituRoomExists(roomId);
+
+        allow create: if noituRoomExists(roomId)
+          && isValidNoituReactionId(reactionId)
+          && isValidNoituReaction(request.resource.data);
+
+        // Reactions are immutable once posted
+        allow update: if false;
+
+        // Only the current room host may clean up reactions
+        allow delete: if isNoituRoomHost(roomId)
+          && isValidNoituReactionId(reactionId);
+      }
+
+      // Append-only realtime chat subcollection for BOTH players and spectators
+      match /messages/{msgId} {
+        allow get: if noituRoomExists(roomId)
+          && isValidNoituMsgId(msgId);
+
+        // Omit msgId predicate on list so ordered collection queries (`orderBy('createdAt', 'desc'), limit(40)`) succeed
+        allow list: if noituRoomExists(roomId);
+
+        allow create: if noituRoomExists(roomId)
+          && isValidNoituMsgId(msgId)
+          && isValidNoituMessage(request.resource.data);
+
+        // Chat messages are immutable once sent
+        allow update: if false;
+
+        // Only the current room host may clean up chat messages
+        allow delete: if isNoituRoomHost(roomId)
+          && isValidNoituMsgId(msgId);
+      }
+
+      // Spectator presence & "Join next match" opt-in subcollection
+      match /spectators/{uid} {
+        // Readable & listable by authenticated players/spectators while parent room exists
+        allow read: if noituRoomExists(roomId);
+
+        // Owner-only presence creation with strict schema validation
+        allow create: if noituRoomExists(roomId)
+          && isOwner(uid)
+          && isValidUid(uid)
+          && uidUnchanged()
+          && isValidNoituSpectator(request.resource.data, uid);
+
+        // Owner-only presence/opt-in update with strict schema validation & immutable uid
+        allow update: if noituRoomExists(roomId)
+          && isOwner(uid)
+          && isValidUid(uid)
+          && uidNotModified()
+          && areImmutableFieldsUnchanged(['uid'])
+          && isValidNoituSpectator(request.resource.data, uid);
+
+        // Spectator themselves OR current room host may remove spectator presence
+        allow delete: if noituRoomExists(roomId)
+          && isValidUid(uid)
+          && (isOwner(uid) || isNoituRoomHost(roomId));
+      }
+    }
+
+    match /noitu_players/{uid} {
+      // Zero-PII public leaderboard profiles readable & queryable (`orderBy('rating', 'desc'), limit(30)`) by authenticated users
+      allow read: if isAuthenticated();
+
+      // Owner-only creation with strict schema, exact rating formula, and initial sync caps
+      allow create: if isOwner(uid)
+        && isValidUid(uid)
+        && uidUnchanged()
+        && isValidNoituPlayer(request.resource.data, uid)
+        && request.resource.data.wins <= 20
+        && request.resource.data.games <= 30
+        && request.resource.data.bestCombo <= 200
+        && request.resource.data.totalWords <= 500;
+
+      // Owner-only update with immutable uid, exact rating formula, and monotonic bounded increments
+      allow update: if isOwner(uid)
+        && isValidUid(uid)
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['uid'])
+        && isValidNoituPlayer(request.resource.data, uid)
+        && request.resource.data.updatedAt >= resource.data.updatedAt
+        && request.resource.data.wins >= resource.data.wins
+        && request.resource.data.wins <= resource.data.wins + 20
+        && request.resource.data.games >= resource.data.games
+        && request.resource.data.games <= resource.data.games + 30
+        && request.resource.data.bestCombo >= resource.data.bestCombo
+        && request.resource.data.bestCombo <= resource.data.bestCombo + 200
+        && request.resource.data.totalWords >= resource.data.totalWords
+        && request.resource.data.totalWords <= resource.data.totalWords + 500;
+
+      // Owner-only profile deletion
+      allow delete: if isOwner(uid) && isValidUid(uid);
+    }
+
+    match /noitu_ai_words/{wordKey} {
+      // Prevent scraping the shared AI cache
+      allow list: if false;
+
+      // Authenticated cache lookup by exact normalized wordKey
+      allow get: if isAuthenticated() && isValidNoituAiWordKey(wordKey);
+
+      // Authenticated immutable cache write with strict schema and mode-prefix verification
+      allow create: if isAuthenticated()
+        && isValidNoituAiWordKey(wordKey)
+        && isValidNoituAiWord(request.resource.data, wordKey);
+
+      // Strictly immutable cache: never updated or deleted by clients
+      allow update, delete: if false;
+    }
+
+    match /noitu_word_dex/{wordHash} {
+      // Zero-PII rare word discoveries readable & queryable by authenticated users
+      // Supports personal (`where('discovererUid', '==', uid), limit(50)`) and global (`orderBy('discoveredAt', 'desc'), limit(40)`) queries
+      allow read: if isAuthenticated();
+
+      // Authenticated immutable first-discoverer credit with strict schema & owner check
+      allow create: if isAuthenticated()
+        && isValidNoituWordHash(wordHash)
+        && isValidNoituWordDex(request.resource.data, wordHash);
+
+      // Strictly immutable first-discoverer credit: never updated or deleted by clients
+      allow update, delete: if false;
+    }
+
+    // Default deny all other collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
