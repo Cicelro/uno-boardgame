@@ -17,6 +17,12 @@
 
 ## 2. Nhật ký tính năng đã hoàn thiện
 
+### `v5` — Giao diện trời đêm
+- `sky.css` và `assets/sky/` chứa giao diện, minh họa ba chế độ và phông Nunito hỗ trợ tiếng Việt (giấy phép OFL đi kèm).
+- Sảnh chính cho phép nhập mã rồi nhấn Enter. Màn hình thiết lập, phòng chờ và bàn chơi dùng chung bảng màu. Trên điện thoại xoay ngang, bài trên tay nằm bên phải và người chơi kéo bài sang trái để đánh.
+- Service worker lưu tài nguyên của game, avatar và sticker vào `uno-pwa-v5`. Bộ bài và VFX Studio có mục riêng trong bộ nhớ đệm. Khi thay tài nguyên, cập nhật phiên bản trong các trang HTML, manifest và `sw.js` cùng lúc.
+- Kiểm tra bằng cách chạy `python3 -m http.server 3000` tại thư mục gốc, mở `http://localhost:3000`, thử Solo AI và Pass & Play với 2–6 người, sau đó tải lại để kiểm tra tiếp tục ván. Để kiểm tra ngoại tuyến, chờ service worker kích hoạt trước khi ngắt mạng. Cần hai phiên trình duyệt độc lập để thử ván Online qua Firebase.
+
 ### `v4` — Sảnh Chờ Gọn Sáng Kiểu Nối Từ, Bắt UNO Nổi Bật, Số Lá Trên Tay, Mũi Tên Chiều Đánh & Khoá Scroll Mobile (2026-12-26)
 - **Sảnh chờ Online gọn gàng tươi sáng kiểu Nối Từ (`index.html`, `app-ui.js`, `app-cloud.js`):**
   - Banner mã phòng nền vàng nắng gọn 1 hàng (`#FEF9C3`) kèm nút copy Mã / Mời / QR, lưới người chơi 2 cột nằm ngang (avatar comic 44px nhún nhảy), 3 nút thêm Bot mascot (`+ Mèo Ngơ`, `+ Cáo Ranh`, `+ Cú Tốc`), nút **Bắt đầu** màu vàng nắng đưa lên ngay khung nhìn đầu tiên.
@@ -72,7 +78,7 @@
 - `app-cloud.js` — ES Module Firebase v11 đồng bộ Online realtime (`play`, `jump_in`, `chat`, `emote`, `profile`, tự xả đôi phía Host, Host Migration, AFK takeover).
 - `cards.html` / `vfx.html` — Trang bộ 108 lá & VFX Studio.
 - `firestore.rules` / `firebase.json` / `.firebaserc` — Luật bảo mật hợp nhất 5 game trên `iron-cycle-341904`.
-- `manifest.webmanifest` / `sw.js` / `icon-192.svg` / `icon-512.svg` / `vercel.json` — PWA v4 & Vercel headers.
+- `manifest.webmanifest` / `sw.js` / `icon-192.svg` / `icon-512.svg` / `vercel.json` — PWA v5 & Vercel headers.
 
 ### Firestore Schema (`/uno_rooms/{roomId}` — Mã 6 ký tự `^[A-Z0-9]{6}$`)
 1. **`/uno_rooms/{roomId}`** (12 trường bắt buộc — dữ liệu công khai): `roomId`, `hostUid`, `participantUids` (1..6 UID), `status`, `maxPlayers` (2..6), `botCount` (0..5), `version`, `createdAt`, `updatedAt`, `hostHeartbeatAt`, `lastActorUid`, `publicStateJson`.
