@@ -1,5 +1,12 @@
 # HANDOFF — UNO Boardgame (Solo AI · Pass & Play · Online)
 
+## Bàn giao v5 · Giao diện trời đêm
+
+- **Chơi ngay** tại [uno-boardgame.vercel.app](https://uno-boardgame.vercel.app). Mã nguồn phát hành nằm trên nhánh [main](https://github.com/Cicelro/uno-boardgame/tree/main). Xem thay đổi và mã commit gộp tại [PR #1](https://github.com/Cicelro/uno-boardgame/pull/1).
+- **Phạm vi** gồm sảnh chính, cài đặt ván, phòng chờ, bàn chơi, bố cục điện thoại và bộ nhớ đệm ngoại tuyến. Bản này giữ nguyên luật chơi, cấu trúc ván đã lưu và cấu hình Firebase.
+- **Đã thử trên Chromium** ở chiều rộng 320–1440 px, gồm điện thoại dọc và ngang, Solo AI, Pass & Play sáu người, màn che bài, đánh bài, tiếp tục ván và tải lại ngoại tuyến sau khi mở trang bộ bài.
+- **Cần thử thêm** một ván Online giữa hai thiết bị thật. Phần nhập mã và sảnh chờ đã được kiểm tra với dữ liệu mô phỏng. Dùng hai phiên trình duyệt độc lập, tạo phòng ở phiên thứ nhất, nhập mã ở phiên thứ hai, bắt đầu ván rồi kiểm tra đồng bộ lượt, bài riêng và kết nối lại.
+
 ## 1. Thông tin hạ tầng
 - **Live Production URL:** https://uno-boardgame.vercel.app
   - **Trang bộ 108 thẻ bài:** https://uno-boardgame.vercel.app/cards.html
@@ -16,6 +23,12 @@
 ---
 
 ## 2. Nhật ký tính năng đã hoàn thiện
+
+### `v5` — Giao diện trời đêm
+- `sky.css` và `assets/sky/` chứa giao diện, minh họa ba chế độ và phông Nunito hỗ trợ tiếng Việt (giấy phép OFL đi kèm).
+- Sảnh chính cho phép nhập mã rồi nhấn Enter. Màn hình thiết lập, phòng chờ và bàn chơi dùng chung bảng màu. Trên điện thoại xoay ngang, bài trên tay nằm bên phải và người chơi kéo bài sang trái để đánh.
+- Service worker lưu tài nguyên của game, avatar và sticker vào `uno-pwa-v5`. Bộ bài và VFX Studio có mục riêng trong bộ nhớ đệm. Khi thay tài nguyên, cập nhật phiên bản trong các trang HTML, manifest và `sw.js` cùng lúc.
+- Kiểm tra bằng cách chạy `python3 -m http.server 3000` tại thư mục gốc, mở `http://localhost:3000`, thử Solo AI và Pass & Play với 2–6 người, sau đó tải lại để kiểm tra tiếp tục ván. Để kiểm tra ngoại tuyến, chờ service worker kích hoạt trước khi ngắt mạng. Cần hai phiên trình duyệt độc lập để thử ván Online qua Firebase.
 
 ### `v4` — Sảnh Chờ Gọn Sáng Kiểu Nối Từ, Bắt UNO Nổi Bật, Số Lá Trên Tay, Mũi Tên Chiều Đánh & Khoá Scroll Mobile (2026-12-26)
 - **Sảnh chờ Online gọn gàng tươi sáng kiểu Nối Từ (`index.html`, `app-ui.js`, `app-cloud.js`):**
@@ -72,7 +85,7 @@
 - `app-cloud.js` — ES Module Firebase v11 đồng bộ Online realtime (`play`, `jump_in`, `chat`, `emote`, `profile`, tự xả đôi phía Host, Host Migration, AFK takeover).
 - `cards.html` / `vfx.html` — Trang bộ 108 lá & VFX Studio.
 - `firestore.rules` / `firebase.json` / `.firebaserc` — Luật bảo mật hợp nhất 5 game trên `iron-cycle-341904`.
-- `manifest.webmanifest` / `sw.js` / `icon-192.svg` / `icon-512.svg` / `vercel.json` — PWA v4 & Vercel headers.
+- `manifest.webmanifest` / `sw.js` / `icon-192.svg` / `icon-512.svg` / `vercel.json` — PWA v5 & Vercel headers.
 
 ### Firestore Schema (`/uno_rooms/{roomId}` — Mã 6 ký tự `^[A-Z0-9]{6}$`)
 1. **`/uno_rooms/{roomId}`** (12 trường bắt buộc — dữ liệu công khai): `roomId`, `hostUid`, `participantUids` (1..6 UID), `status`, `maxPlayers` (2..6), `botCount` (0..5), `version`, `createdAt`, `updatedAt`, `hostHeartbeatAt`, `lastActorUid`, `publicStateJson`.
@@ -83,6 +96,12 @@
 
 ---
 
-## 4. Việc cần làm tiếp theo & Quy ước dự án
-- **Đồng bộ Cache PWA bắt buộc khi sửa code:** Tăng đồng bộ `uno-pwa-v4` → `uno-pwa-v5` trong `sw.js`, mọi `?v=5` trong `index.html`, `cards.html`, `vfx.html` và `manifest.webmanifest` trước khi chạy `npx -y vercel@latest deploy --prod`.
+## 4. Phát hành và khôi phục
+
+1. Dự án dùng HTML, CSS và JavaScript tĩnh. Khi đổi tài nguyên đã lưu đệm, tăng phiên bản kế tiếp đồng bộ trong `sw.js`, `index.html`, `cards.html`, `vfx.html` và `manifest.webmanifest`. Bản v5 dùng `uno-pwa-v5` và `?v=5`.
+2. Kiểm tra `node --check app-ui.js`, `node --check sw.js` và `git diff --check`. Sau khi gộp vào `main`, mở [Deployments](https://vercel.com/kien-be08/uno-boardgame/deployments) để đối chiếu commit, môi trường Production, trạng thái Ready và tên miền `uno-boardgame.vercel.app`.
+3. Mở trang chính, `/cards.html` và `/vfx.html`. Xác nhận sảnh có ba hình minh họa, vào được ván và tải được `/sky.css?v=5`. Nếu còn thấy bản cũ, đóng các tab game rồi mở lại khi có mạng. Xóa dữ liệu trang có thể làm mất ván đang chơi.
+4. Nếu cần quay lại bản trước v5, chọn deployment `dpl_BrfJvfnfKeqfayXnWtpAntSvmpAL` trong Vercel và dùng **Instant Rollback**. Kiểm tra lại tên miền và dùng **Promote** với bản đã sửa để tiếp tục phát hành tự động.
+
+### Dữ liệu dùng chung
 - **Cảnh báo Database dùng chung (`iron-cycle-341904`):** Luôn giữ nguyên toàn bộ block luật của `catan_rooms`, `bang_rooms`, `bang_profiles`, `meo_no_*`, `noitu_*` và `uno_rooms` khi cập nhật `firestore.rules`.

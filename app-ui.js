@@ -202,6 +202,8 @@
       if (!el) return;
       el.classList.remove('led-synced', 'led-syncing', 'led-offline');
       el.classList.add(cls);
+      el.title = status === 'synced' ? 'Đã kết nối' : status === 'offline' ? 'Ngoại tuyến' : 'Đang kết nối';
+      el.setAttribute('aria-label', el.title);
     });
   }
 
@@ -215,8 +217,12 @@
     const icon = renderIcon(prof.soundEnabled ? 'vol-on' : 'vol-off', 19);
     const hb = document.getElementById('btn-home-sound');
     const gb = document.getElementById('btn-game-sound');
-    if (hb) hb.innerHTML = icon;
-    if (gb) gb.innerHTML = icon;
+    for (const btn of [hb, gb]) {
+      if (!btn) continue;
+      btn.innerHTML = icon;
+      btn.title = prof.soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh';
+      btn.setAttribute('aria-pressed', String(prof.soundEnabled));
+    }
     const vfxBtn = document.getElementById('btn-game-vfx');
     if (vfxBtn) {
       vfxBtn.style.opacity = prof.vfxIntensity === 'full' ? '1' : '0.55';
@@ -311,10 +317,11 @@
     };
 
     const titles = {
-      solo: 'Chơi Solo với AI Bot',
-      pass_play: 'Thiết lập Pass & Play',
-      online: 'Tạo phòng Online mới',
+      solo: 'Solo AI',
+      pass_play: 'Pass & Play',
+      online: 'Tạo phòng Online',
     };
+    document.getElementById('modal-setup').dataset.mode = mode;
     document.getElementById('setup-title').textContent = titles[mode] || 'Cấu hình UNO';
     document.getElementById('btn-confirm-setup').textContent = mode === 'online' ? 'Tạo phòng Online' : 'Bắt đầu ván đấu';
     renderSetupBody();
@@ -334,7 +341,7 @@
     if (d.mode === 'solo') {
       modeSpecificHTML = `
         <div>
-          <span class="field-label">Độ khó AI Bot</span>
+          <span class="field-label">Độ khó của máy</span>
           <div class="seg-bar no-zoom-tap">
             <button type="button" class="seg-item ${d.botLevel === 'easy' ? 'is-active' : ''}" data-set-bot="easy">Dễ (Mèo Ngơ)</button>
             <button type="button" class="seg-item ${d.botLevel === 'hard' ? 'is-active' : ''}" data-set-bot="hard">Khó (Cáo / Cú)</button>
@@ -393,12 +400,12 @@
 
       <div class="toggle-row">
         <div style="font-size:13.5px;font-weight:800;">⚡ Cướp lượt &amp; Tự xả đôi</div>
-        <button type="button" class="switch-btn ${d.jumpIn ? 'is-on' : ''}" id="toggle-setup-jumpin" aria-pressed="${d.jumpIn}"></button>
+        <button type="button" class="switch-btn ${d.jumpIn ? 'is-on' : ''}" id="toggle-setup-jumpin" aria-label="Cướp lượt và tự xả đôi" aria-pressed="${d.jumpIn}"></button>
       </div>
 
       <div class="toggle-row">
         <div style="font-size:13.5px;font-weight:800;">🔥 Cộng dồn +2 / +4</div>
-        <button type="button" class="switch-btn ${d.stacking ? 'is-on' : ''}" id="toggle-setup-stacking" aria-pressed="${d.stacking}"></button>
+        <button type="button" class="switch-btn ${d.stacking ? 'is-on' : ''}" id="toggle-setup-stacking" aria-label="Cộng dồn" aria-pressed="${d.stacking}"></button>
       </div>
 
       <div>
@@ -484,6 +491,7 @@
       btn.disabled = true;
       btn.textContent = 'Đang tạo phòng...';
       try {
+        if (!window.__cloud || !navigator.onLine) throw new Error('Chưa kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
         await window.__cloud.createRoom({ profile: prof, settings, maxPlayers: d.playerCount });
         closeModal('modal-setup');
         UI.mode = 'online';
@@ -1086,8 +1094,9 @@
       handTray.innerHTML = '';
     } else {
       const n = view.myHand.length;
-      const cardW = isDesktop ? 114 : (window.innerHeight <= 700 ? 84 : 94);
-      const availW = Math.max(240, (handTray.clientWidth || (window.innerWidth - 20)) - 32);
+      const trayStyle = getComputedStyle(handTray);
+      const cardW = parseFloat(trayStyle.getPropertyValue('--hand-width'));
+      const availW = handTray.clientWidth - parseFloat(trayStyle.paddingLeft) - parseFloat(trayStyle.paddingRight);
       let overlapPx = isDesktop ? -12 : -10;
       if (n > 1) {
         const needed = Math.floor((availW - cardW) / (n - 1) - cardW);
@@ -1299,16 +1308,18 @@
         return 'continue';
       };
 
-      const handleEnd = (endY) => {
+      const handleEnd = (endX, endY) => {
         const wasDragging = mode === 'dragging';
         cleanup();
         if (!wasDragging) return;
 
-        const totalUp = startY - endY;
+        // On short landscape screens the hand sits to the right of the table.
         const arenaRect = oval.getBoundingClientRect();
-        const overArena = endY <= arenaRect.bottom + 40;
-        const isFlickUp = vy < -0.42 && totalUp > 24;
-        const droppedOnTable = totalUp > 52 || overArena || isFlickUp;
+        const sideDock = handTray.getBoundingClientRect().left > arenaRect.right;
+        const travel = sideDock ? startX - endX : startY - endY;
+        const overArena = sideDock ? endX <= arenaRect.right + 40 : endY <= arenaRect.bottom + 40;
+        const flick = (sideDock ? vx : vy) < -0.42 && travel > 24;
+        const droppedOnTable = travel > 52 || overArena || flick;
 
         btn.dataset.justDragged = '1';
         setTimeout(() => { delete btn.dataset.justDragged; }, 120);
@@ -1349,7 +1360,7 @@
         lastTouchEndAt = performance.now();
         const cur = Array.from(ev.changedTouches).find((x) => x.identifier === touchId) || ev.changedTouches[0];
         unbind();
-        sess.handleEnd(cur ? cur.clientY : t.clientY);
+        sess.handleEnd((cur || t).clientX, (cur || t).clientY);
       };
 
       const onTouchCancel = () => {
@@ -1379,7 +1390,7 @@
 
       const onMouseUp = (ev) => {
         unbind();
-        sess.handleEnd(ev.clientY);
+        sess.handleEnd(ev.clientX, ev.clientY);
       };
 
       window.addEventListener('mousemove', onMouseMove);
@@ -2041,6 +2052,7 @@
       const btn = document.getElementById('btn-join-room');
       btn.disabled = true;
       try {
+        if (!window.__cloud || !navigator.onLine) throw new Error('Chưa kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
         await window.__cloud.joinRoom({ roomId: code, profile: window.UnoStorage.get().profile });
         joinInp.value = '';
         showToast(`Đã vào phòng ${code.toUpperCase()}!`);
@@ -2050,7 +2062,15 @@
         btn.disabled = false;
       }
     };
-    document.getElementById('btn-join-room').onclick = () => doJoin(joinInp.value);
+    document.getElementById('join-form').onsubmit = (event) => {
+      event.preventDefault();
+      if (joinInp.value.length !== 6) {
+        joinInp.focus();
+        showToast('Nhập đủ 6 chữ cái hoặc chữ số của mã phòng.');
+        return;
+      }
+      doJoin(joinInp.value);
+    };
     document.getElementById('btn-resume-online').onclick = () => {
       const s = window.UnoStorage.get().onlineSession;
       if (s && s.roomId) doJoin(s.roomId);
@@ -2295,6 +2315,10 @@
     window.UnoCards.ensureDefs();
     initIOSZoomLock();
     bindStaticEvents();
+    if (window.__cloud) updateLedStatus(window.__cloud.getSyncStatus());
+    else window.addEventListener('load', () => {
+      if (!window.__cloud) updateLedStatus('offline');
+    }, { once: true });
     syncAudioVfxButtons();
     renderHome();
 
@@ -2310,16 +2334,20 @@
     const params = new URLSearchParams(window.location.search);
     const roomParam = (params.get('room') || '').trim().toUpperCase();
     if (/^[A-Z0-9]{6}$/.test(roomParam)) {
-      const checkCloud = setInterval(async () => {
-        if (!window.__cloud) return;
-        clearInterval(checkCloud);
+      const joinInvitation = async () => {
+        if (!window.__cloud) {
+          showToast('Chưa kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
+          return;
+        }
         try {
           await window.__cloud.joinRoom({ roomId: roomParam, profile: window.UnoStorage.get().profile });
           window.history.replaceState({}, '', window.location.pathname);
         } catch (err) {
           showToast(err.message || `Không thể vào phòng ${roomParam}.`);
         }
-      }, 150);
+      };
+      if (window.__cloud) joinInvitation();
+      else window.addEventListener('load', joinInvitation, { once: true });
     }
   });
 })();

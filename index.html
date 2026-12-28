@@ -4,27 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="color-scheme" content="light" />
-  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="theme-color" content="#100744" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="UNO" />
   <title>UNO Boardgame — Solo AI, Pass &amp; Play &amp; Online</title>
 
-  <link rel="icon" type="image/svg+xml" href="./icon-192.svg?v=4" />
-  <link rel="apple-touch-icon" href="./icon-192.svg?v=4" />
-  <link rel="manifest" href="./manifest.webmanifest?v=4" />
+  <link rel="icon" type="image/svg+xml" href="./icon-192.svg?v=5" />
+  <link rel="apple-touch-icon" href="./icon-192.svg?v=5" />
+  <link rel="manifest" href="./manifest.webmanifest?v=5" />
 
-  <!-- Non-blocking Be Vietnam Pro font -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" media="print" onload="this.media='all'" />
-  <noscript>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" />
-  </noscript>
-
-  <link rel="stylesheet" href="./uno-cards.css?v=4" />
-  <link rel="stylesheet" href="./uno-vfx.css?v=4" />
+  <link rel="preload" as="font" href="./assets/sky/nunito.woff2" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="./uno-cards.css?v=5" />
+  <link rel="stylesheet" href="./uno-vfx.css?v=5" />
 
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -47,7 +39,7 @@
       padding: 0;
       background: var(--bg);
       color: var(--ink);
-      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      font-family: 'Nunito', system-ui, -apple-system, sans-serif;
       -webkit-font-smoothing: antialiased;
       -webkit-text-size-adjust: 100%;
       touch-action: pan-x pan-y;
@@ -79,7 +71,7 @@
       -webkit-user-drag: none;
     }
 
-    /* Buttons (Mobbin Light + >= 44px touch targets) */
+    /* Buttons */
     .btn {
       min-height: 44px;
       padding: 0 14px;
@@ -150,20 +142,6 @@
       gap: 8px;
     }
     .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .brand-logo {
-      width: 38px;
-      height: 38px;
-      border-radius: 11px;
-      background: #181828;
-      display: grid;
-      place-items: center;
-      font-weight: 900;
-      font-size: 13px;
-      color: #FFD400;
-      border: 1px solid var(--line);
-      flex-shrink: 0;
-      letter-spacing: -0.04em;
-    }
     .brand-title { font-size: 16px; font-weight: 900; line-height: 1.15; margin: 0; }
     .brand-sub { font-size: 11.5px; color: var(--muted); margin: 1px 0 0; }
 
@@ -220,46 +198,6 @@
       border-radius: 16px;
       padding: 12px 14px;
     }
-    .mode-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 10px;
-    }
-    @media (min-width: 600px) {
-      .mode-grid { grid-template-columns: repeat(3, 1fr); }
-    }
-    .mode-card {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      padding: 15px 14px;
-      text-align: left;
-      cursor: pointer;
-      font: inherit;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      transition: transform 120ms ease, border-color 140ms ease, background 140ms ease;
-    }
-    @media (min-width: 600px) {
-      .mode-card { flex-direction: column; align-items: flex-start; gap: 10px; }
-    }
-    .mode-card:hover { border-color: var(--line-strong); background: #FCFDFF; }
-    .mode-card:active { transform: scale(0.98); }
-    .mode-badge {
-      width: 48px;
-      height: 48px;
-      border-radius: 14px;
-      display: grid;
-      place-items: center;
-      padding: 5px;
-      flex-shrink: 0;
-      border: 1.5px solid #111827;
-    }
-    .mode-card h2 { margin: 0; font-size: 15px; font-weight: 800; color: var(--ink); }
-    .mode-card p { margin: 3px 0 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
-
-    .join-row { display: flex; gap: 8px; align-items: center; }
     .input-field {
       width: 100%;
       min-height: 44px;
@@ -271,48 +209,6 @@
       transition: border-color 140ms ease;
     }
     .input-field:focus { border-color: #111111; }
-    .code-input {
-      font-weight: 800;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-      text-align: center;
-    }
-
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-      margin-top: 10px;
-    }
-    .stat-cell {
-      background: var(--bg);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 9px 8px;
-      text-align: center;
-    }
-    .stat-num { font-size: 18px; font-weight: 900; line-height: 1.1; }
-    .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 3px; font-weight: 600; }
-
-    .studio-links { display: flex; gap: 8px; flex-wrap: wrap; }
-    .studio-link {
-      flex: 1;
-      min-width: 140px;
-      min-height: 44px;
-      padding: 0 12px;
-      border-radius: 12px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-      color: var(--ink);
-      text-decoration: none;
-      font-size: 13px;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-    }
-
     /* Online Waiting Lobby — Bright & Compact Nối Từ Style */
     .room-code-banner {
       display: flex;
@@ -1195,21 +1091,18 @@
 
     /* Bigger Tactile Player Hand Tray */
     .hand-scroll {
+      --hand-width: 94px;
       padding: 24px 16px 6px !important;
       min-height: 158px;
       max-width: 900px;
       width: 100%;
       margin: 0 auto;
     }
-    .hand-scroll .uno-card { --uno-card-w: 94px; }
+    .hand-scroll .uno-card { --uno-card-w: var(--hand-width); }
     @media (min-width: 640px) {
-      .hand-scroll { padding: 28px 20px 8px !important; min-height: 192px; }
-      .hand-scroll .uno-card { --uno-card-w: 114px; }
+      .hand-scroll { --hand-width: 114px; padding: 28px 20px 8px !important; min-height: 192px; }
     }
-    @media (max-height: 700px) {
-      .hand-scroll { padding: 20px 12px 4px !important; min-height: 138px; }
-      .hand-scroll .uno-card { --uno-card-w: 84px; }
-    }
+
 
     /* Modals & Bottom Sheets (Flex single-scroll per Rule 01) */
     .modal-backdrop {
@@ -1466,10 +1359,22 @@
     }
     .toast.is-show { opacity: 1; transform: translate(-50%, 0); }
   </style>
+  <link rel="stylesheet" href="./sky.css?v=5" />
 </head>
 <body>
   <!-- Internal SVG Icon Sprite (Zero external icon CDN) -->
   <svg class="hidden" aria-hidden="true">
+    <symbol id="icon-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5">
+      <path d="M4 12h16m-7-7 7 7-7 7"/>
+    </symbol>
+    <symbol id="icon-deck" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round">
+      <path d="M12 26 8 28 2 9l10-3"/>
+      <rect x="12" y="4" width="16" height="23" rx="3" transform="rotate(12 20 16)"/>
+      <path d="m21 10 2 6-4 5-2-6z" stroke="none" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-recent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M3 4v5h5M3 9a9 9 0 1 1 .5 7M12 7v5l3 2"/>
+    </symbol>
     <symbol id="icon-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
     </symbol>
@@ -1524,20 +1429,29 @@
   <div id="view-home">
     <header class="app-header">
       <div class="container header-row">
-        <div class="brand">
-          <div class="brand-logo">UNO</div>
-          <div>
-            <h1 class="brand-title">UNO</h1>
-          </div>
+        <div class="wordmark">
+          <svg viewBox="0 0 76 68" aria-hidden="true">
+            <g stroke="white" stroke-width="3">
+              <rect x="11" y="14" width="32" height="47" rx="5" transform="rotate(-25 27 38)" fill="#ff3649"/>
+              <rect x="25" y="6" width="32" height="47" rx="5" transform="rotate(-5 41 30)" fill="#ffbf17"/>
+              <rect x="36" y="12" width="32" height="47" rx="5" transform="rotate(16 52 36)" fill="#248eff"/>
+            </g>
+            <path fill="#fff" d="m56 23 -10 13 6 2 -4 10 12-14 -6-2z"/>
+          </svg>
+          <span>UNO</span>
         </div>
         <div class="header-actions no-zoom-tap">
+          <button type="button" class="btn btn-icon" id="btn-home-sound" aria-label="Bật tắt âm thanh"></button>
+          <button type="button" class="btn" id="btn-home-rules" aria-label="Luật chơi">
+            <svg width="20" height="20"><use href="#icon-book"/></svg>
+            <span>Luật chơi</span>
+          </button>
           <button type="button" class="profile-chip" id="btn-open-profile" aria-label="Hồ sơ người chơi">
             <span id="home-avatar" class="profile-chip-av"></span>
             <span id="home-name" class="profile-chip-name">Bạn</span>
-          </button>
-          <button type="button" class="btn btn-icon" id="btn-home-sound" aria-label="Bật tắt âm thanh"></button>
-          <button type="button" class="btn btn-icon" id="btn-home-rules" aria-label="Luật chơi">
-            <svg width="19" height="19"><use href="#icon-book"/></svg>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m11 2 3 3-9 9H2v-3zM9 4l3 3"/>
+            </svg>
           </button>
         </div>
       </div>
@@ -1567,82 +1481,90 @@
         <button type="button" class="btn btn-primary" id="btn-resume-online">Vào lại</button>
       </div>
 
-      <!-- 3 Game Mode Cards (Clean & Concise) -->
+      <h1 class="mode-title">Chọn chế độ chơi</h1>
       <section class="mode-grid" aria-label="Chọn chế độ chơi">
-        <button type="button" class="mode-card" data-open-setup="solo">
-          <div class="mode-badge" style="background:#FEF3C7;">
-            <img src="./assets/mascots/bot-cao-tinh-ranh.webp" alt="Bot Cáo" class="uno-av-img" />
-          </div>
-          <div>
-            <h2>Solo AI</h2>
-            <p>2–6 người · Bot Dễ / Khó</p>
-          </div>
+        <button type="button" class="mode-card mode-solo" data-open-setup="solo">
+          <img src="./assets/sky/solo.webp" alt="" draggable="false" />
+          <span class="mode-copy">
+            <strong>Solo AI</strong>
+            <span>Đấu với máy</span>
+          </span>
+          <svg class="mode-go" aria-hidden="true"><use href="#icon-go"/></svg>
         </button>
-
-        <button type="button" class="mode-card" data-open-setup="pass_play">
-          <div class="mode-badge" style="background:#DCFCE7;">
-            <img src="./assets/avatars/av-03.webp" alt="Mèo Hoàng Thượng" class="uno-av-img" />
-          </div>
-          <div>
-            <h2>Pass &amp; Play</h2>
-            <p>Chung 1 máy · Màn che</p>
-          </div>
+        <button type="button" class="mode-card mode-pass" data-open-setup="pass_play">
+          <img src="./assets/sky/pass.webp" alt="" draggable="false" />
+          <span class="mode-copy">
+            <strong>Pass &amp; Play</strong>
+            <span>Chơi chung một máy</span>
+          </span>
+          <svg class="mode-go" aria-hidden="true"><use href="#icon-go"/></svg>
         </button>
-
-        <button type="button" class="mode-card" data-open-setup="online">
-          <div class="mode-badge" style="background:#DBEAFE;">
-            <img src="./assets/dogs/dog-ngao-husky-bom.webp" alt="Husky Bom" class="uno-av-img" />
-          </div>
-          <div>
-            <h2>Online</h2>
-            <p>Mã phòng · QR · Chat</p>
-          </div>
+        <button type="button" class="mode-card mode-online" data-open-setup="online">
+          <img src="./assets/sky/online.webp" alt="" draggable="false" />
+          <span class="mode-copy">
+            <strong>Online</strong>
+            <span>Tạo phòng cùng bạn bè</span>
+          </span>
+          <svg class="mode-go" aria-hidden="true"><use href="#icon-go"/></svg>
         </button>
       </section>
 
-      <!-- Quick Join Online Room -->
-      <section class="card-box">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <strong style="font-size:14px;">Vào phòng bằng mã</strong>
+      <section class="join-row">
+        <label for="input-join-code">
+          <svg class="ticket" viewBox="0 0 44 40" aria-hidden="true">
+            <g transform="rotate(-16 22 20)" stroke-linejoin="round">
+              <path d="M3 8h38v8a4 4 0 0 0 0 8v8H3v-8a4 4 0 0 0 0-8z" fill="#ffbd2f" stroke="#ffe99a" stroke-width="2"/>
+              <path d="M30 9v22" stroke="#c55b12" stroke-width="2" stroke-dasharray="3 2"/>
+              <path d="m18 12 2.5 5 5.5 1-4 4 1 5-5-2.7-5 2.7 1-5-4-4 5.5-1z" fill="#ac4d1b"/>
+            </g>
+          </svg>
+          Vào phòng bằng mã
           <span class="sync-led led-syncing" id="home-sync-led" aria-label="Trạng thái đồng bộ"></span>
-        </div>
-        <div class="join-row">
-          <input type="text" id="input-join-code" class="input-field code-input tabular-nums" maxlength="6" placeholder="MÃ 6 KÝ TỰ" autocomplete="off" autocapitalize="characters" spellcheck="false" />
-          <button type="button" class="btn btn-primary" id="btn-join-room" style="flex-shrink:0;padding:0 18px;">Vào phòng</button>
-        </div>
+        </label>
+        <form id="join-form">
+          <input type="text" id="input-join-code" class="input-field code-input tabular-nums" maxlength="6" placeholder="Nhập mã 6 ký tự" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          <button type="submit" class="btn" id="btn-join-room">Vào phòng <svg width="20" height="20" aria-hidden="true"><use href="#icon-go"/></svg></button>
+        </form>
       </section>
 
-      <!-- Personal Stats Summary -->
-      <section class="card-box">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <strong style="font-size:14px;">Thống kê cá nhân</strong>
-          <button type="button" class="btn" id="btn-open-history" style="min-height:36px;padding:0 10px;font-size:12px;">Lịch sử ván</button>
+      <section class="stats-grid tabular-nums" aria-label="Thống kê cá nhân">
+        <div class="stat-cell">
+          <svg aria-hidden="true" style="color:#79dfff"><use href="#icon-deck"/></svg>
+          <strong id="stat-games">0</strong>
+          <span>Số ván</span>
         </div>
-        <div class="stats-grid tabular-nums">
-          <div class="stat-cell">
-            <div class="stat-num" id="stat-games">0</div>
-            <div class="stat-lbl">Số ván</div>
-          </div>
-          <div class="stat-cell">
-            <div class="stat-num" id="stat-wins">0</div>
-            <div class="stat-lbl">Thắng</div>
-          </div>
-          <div class="stat-cell">
-            <div class="stat-num" id="stat-rate">0%</div>
-            <div class="stat-lbl">Tỉ lệ</div>
-          </div>
-          <div class="stat-cell">
-            <div class="stat-num" id="stat-streak">0</div>
-            <div class="stat-lbl">Chuỗi nhất</div>
-          </div>
+        <div class="stat-cell">
+          <svg aria-hidden="true" viewBox="0 0 32 32" fill="#ffcc33">
+            <path d="M8 4h16c0 10-1 15-6.5 17v3H21l2 4H9l2-4h3.5v-3C9 19 8 14 8 4"/>
+            <path d="M9 7H3q0 10 10 10m10-10h6q0 10-10 10" stroke="#ffcc33" stroke-width="2.5" fill="none"/>
+            <path d="m16 7 1.4 3 3.3.5-2.4 2.3.5 3.2-2.8-1.5-2.8 1.5.5-3.2-2.4-2.3 3.3-.5z" fill="#fff7cb"/>
+          </svg>
+          <strong id="stat-wins">0</strong>
+          <span>Thắng</span>
         </div>
+        <div class="stat-cell">
+          <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="#69f5c2" stroke-width="2.6">
+            <circle cx="15" cy="17" r="12"/><circle cx="15" cy="17" r="6.5"/>
+            <path d="M15 17 27 5m-3 3V4l2-2v4h4l-2 2z" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <strong id="stat-rate">0%</strong>
+          <span>Tỉ lệ thắng</span>
+        </div>
+        <div class="stat-cell">
+          <svg aria-hidden="true" viewBox="0 0 32 32">
+            <path d="M13 1C18 10 5 12 5 20a11 10 0 0 0 22 0q0-5-4-10 0 4-3 5Q22 6 13 1" fill="#ff693c"/>
+            <path d="M16 15c2 6-5 5-5 10a5 5 0 0 0 10 0q0-6-5-10" fill="#ffe872"/>
+          </svg>
+          <strong id="stat-streak">0</strong>
+          <span>Chuỗi thắng tốt nhất</span>
+        </div>
+        <button type="button" class="btn" id="btn-open-history"><svg width="19" height="19" aria-hidden="true"><use href="#icon-recent"/></svg>Lịch sử ván</button>
       </section>
 
-      <!-- Studio Shortcuts -->
-      <div class="studio-links">
-        <a class="studio-link" href="./cards.html">🃏 Bộ 108 thẻ bài</a>
-        <a class="studio-link" href="./vfx.html">✨ Thử VFX Studio</a>
-      </div>
+      <nav class="studio-links" aria-label="Khám phá">
+        <a href="./cards.html"><svg width="22" height="22" aria-hidden="true"><use href="#icon-deck"/></svg>Bộ 108 lá bài</a>
+        <a href="./vfx.html"><svg width="19" height="19" aria-hidden="true"><use href="#icon-spark"/></svg>VFX Studio</a>
+      </nav>
     </main>
   </div>
 
@@ -1669,7 +1591,7 @@
       </div>
     </header>
 
-    <main class="container home-main" style="gap:10px;padding-top:12px;">
+    <main class="container home-main" style="padding-top:12px;">
       <!-- Compact Sunny-Yellow Room Code Banner -->
       <section class="room-code-banner">
         <div class="room-code-left">
@@ -2032,15 +1954,15 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Modular Zero-Build Scripts (Cache-Synced ?v=4) -->
-  <script src="./uno-avatars.js?v=4" defer></script>
-  <script src="./uno-cards.js?v=4" defer></script>
-  <script src="./uno-vfx.js?v=4" defer></script>
-  <script src="./uno-voice.js?v=4" defer></script>
-  <script src="./uno-storage.js?v=4" defer></script>
-  <script src="./uno-engine.js?v=4" defer></script>
-  <script src="./app-qr.js?v=4" defer></script>
-  <script src="./app-ui.js?v=4" defer></script>
-  <script type="module" src="./app-cloud.js?v=4"></script>
+  <!-- Modular Zero-Build Scripts (Cache-Synced ?v=5) -->
+  <script src="./uno-avatars.js?v=5" defer></script>
+  <script src="./uno-cards.js?v=5" defer></script>
+  <script src="./uno-vfx.js?v=5" defer></script>
+  <script src="./uno-voice.js?v=5" defer></script>
+  <script src="./uno-storage.js?v=5" defer></script>
+  <script src="./uno-engine.js?v=5" defer></script>
+  <script src="./app-qr.js?v=5" defer></script>
+  <script src="./app-ui.js?v=5" defer></script>
+  <script type="module" src="./app-cloud.js?v=5" async></script>
 </body>
 </html>
