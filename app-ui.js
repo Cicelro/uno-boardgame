@@ -214,7 +214,13 @@
     vfx.setAttribute('aria-pressed', String(full));
   }
 
+  // The full ID stays in invite links and saved games, even across code rotation.
+  function roomDigit(id) {
+    return /^0[A-Z0-9]{4}[0-9]$/.test(id) ? id.slice(-1) : id;
+  }
+
   function switchScreen(name) {
+    if (name !== 'game') cancelThrow();
     if (UI.screen !== name) {
       clearTimeout(UI.previewTimer);
       document.querySelectorAll('.avatar-chat-bubble').forEach(el => el.remove());
@@ -272,7 +278,7 @@
     const onlBox = document.getElementById('resume-online-box');
     if (onl && onl.roomId && Date.now() - (onl.joinedAt || 0) < 2 * 3600 * 1000) {
       onlBox.classList.remove('hidden');
-      document.getElementById('resume-online-sub').textContent = `Mã phòng ${onl.roomId}`;
+      document.getElementById('resume-online-sub').textContent = `Mã phòng ${roomDigit(onl.roomId)}`;
     } else {
       onlBox.classList.add('hidden');
     }
@@ -694,13 +700,7 @@
       UI.seenEventIds.add(ev.id);
 
       if (ev.type === 'jump_in' && ev.card) {
-        const fromEl = getSeatAnchor(ev.playerId);
-        V.playCard({
-          from: fromEl,
-          to: discardEl,
-          color: ev.activeColor || ev.card.color,
-          svgHTML: U.renderCardSVG(ev.card),
-        });
+        animatePlayedCard(ev, discardEl);
         V.jumpIn({
           color: ev.activeColor || ev.card.color,
           playerName: ev.playerName,
@@ -710,13 +710,7 @@
         triggerStickerOnAvatar(ev.playerId, ev.isDoubleCombo ? 'stk-combo-x5' : 'stk-gai-bay-dinh-cao', true);
         maybeBotQuip(ev.playerId, 'jump_in');
       } else if (ev.type === 'card_played' && ev.card) {
-        const fromEl = getSeatAnchor(ev.playerId);
-        V.playCard({
-          from: fromEl,
-          to: discardEl,
-          color: ev.activeColor || ev.card.color,
-          svgHTML: U.renderCardSVG(ev.card),
-        });
+        animatePlayedCard(ev, discardEl);
       } else if (ev.type === 'card_drawn' || ev.type === 'penalty_drawn') {
         const target = getSeatAnchor(ev.playerId);
         V.drawCards({ from: drawEl, to: target, count: ev.count || 1 });
@@ -771,7 +765,7 @@
     const A = window.UnoAvatars;
 
     const modeLabel = view.mode === 'online'
-      ? `Phòng ${view.roomId}`
+      ? `Phòng ${roomDigit(view.roomId)}`
       : 'UNO Solo AI';
     document.getElementById('game-header-title').textContent =
       view.settings.matchType === 'points'
@@ -827,6 +821,7 @@
     const colorMeta = U.COLOR_META[view.activeColor] || U.COLOR_META.red;
     const oval = document.getElementById('arena-ring');
     oval.style.setProperty('--ring-border', colorMeta.main);
+    oval.classList.toggle('reverse-order', view.direction === -1);
 
     // 3. Evaluate Playable Cards & Jump-In Cards
     const dummyState = buildClientValidationState(view);
@@ -858,13 +853,14 @@
 
     drawSlot.querySelector('.uno-card').setAttribute('aria-label', 'Rút bài, còn ' + view.drawCount);
     oval.setAttribute('aria-label', colorMeta.name + (view.direction === 1 ? ', thuận chiều' : ', ngược chiều'));
-    const discardSlot = document.getElementById('discard-pile-slot');
-    if (view.topDiscard) {
-      discardSlot.innerHTML = U.renderCardHTML(view.topDiscard, {
-        size: 'md',
-        interactive: false,
-        chosenColor: view.topDiscard.color === 'wild' ? view.activeColor : null,
-      });
+    if (flight && view.topDiscard?.id !== flight.id && view.topDiscard?.id !== flight.previous) {
+      cancelThrow();
+    }
+    if (!flight || flight.id !== view.topDiscard?.id) {
+      if (flight?.confirmed) cancelThrow();
+      paintDiscard(view);
+    } else if (flight.landed) {
+      paintDiscard(view);
     }
 
     // 5. My Bottom Seat Avatar, Own Card Count & Turn Status
@@ -936,6 +932,10 @@
 
     // 6. Player Hand Tray (Bigger Cards + Drag-and-Throw + 1-Tap Jump-In!)
     const handTray = document.getElementById('player-hand-tray');
+    const oldX = new Map();
+    if (flight && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      for (const b of handTray.children) oldX.set(b.dataset.cardId, b.getBoundingClientRect().left);
+    }
     {
       const n = view.myHand.length;
       const trayStyle = getComputedStyle(handTray);
@@ -995,6 +995,12 @@
 
       handTray.querySelectorAll('.uno-card').forEach(btn => {
         btn.classList.toggle('is-selected', btn.dataset.cardId === UI.selectedCardId);
+        btn.classList.toggle('pending-throw', flight?.id === btn.dataset.cardId);
+        const x = oldX.get(btn.dataset.cardId);
+        if (x == null) return;
+        const dx = x - btn.getBoundingClientRect().left;
+        if (Math.abs(dx) > 1) btn.animate([{ translate: dx + 'px' }, { translate: '0px' }],
+          { duration: 185, easing: 'ease-out' });
       });
       // Eliminate horizontal scroll interference on mobile when cards fit on screen!
       handTray.classList.remove('is-no-scroll');
@@ -1077,6 +1083,80 @@
      ------------------------------------------------------------------------ */
   let lastTouchEndAt = 0;
 
+  // Keep the very same dragged node until both the flight and the move finish.
+  let flight = null;
+  function cancelThrow() {
+    if (!flight) return;
+    clearTimeout(flight.timeout);
+    flight.ghost.remove();
+    document.querySelectorAll('.pending-throw').forEach(el => el.classList.remove('pending-throw'));
+    flight = null;
+  }
+
+  function paintDiscard(view) {
+    if (!view?.topDiscard) return;
+    const slot = document.getElementById('discard-pile-slot');
+    const key = view.topDiscard.id + '/' + view.activeColor;
+    if (slot.dataset.face === key) return;
+    slot.innerHTML = window.UnoCards.renderCardHTML(view.topDiscard, {
+      size: 'md', interactive: false,
+      chosenColor: view.topDiscard.color === 'wild' ? view.activeColor : null,
+    });
+    slot.dataset.face = key;
+  }
+
+  function landThrow(ghost, btn, card, rect) {
+    const pile = document.querySelector('#discard-pile-slot .uno-card');
+    const target = pile.getBoundingClientRect();
+    const dx = target.left + (target.width - rect.width) / 2;
+    const dy = target.top + (target.height - rect.height) / 2;
+    const transform = `translate3d(${dx}px,${dy}px,0) scale(${target.width / rect.width}) rotate(0deg)`;
+    const f = flight = { ghost, id: card.id, previous: getActiveGameView().topDiscard?.id, landed: false, confirmed: false };
+    btn.classList.add('pending-throw');
+    ghost.style.zIndex = '79';
+    const anim = ghost.animate([
+      { transform: ghost.style.transform, filter: 'drop-shadow(0 12px 12px #18304b33)' },
+      { transform, filter: 'drop-shadow(0 2px 4px #18304b1f)' },
+    ], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 215,
+         easing: 'cubic-bezier(.16,.76,.28,1)', fill: 'forwards' });
+    anim.onfinish = () => {
+      if (flight !== f) return;
+      f.landed = true;
+      if (f.confirmed) {
+        paintDiscard(getActiveGameView());
+        cancelThrow();
+      }
+    };
+    if (card.color !== 'wild') watchThrow(f);
+  }
+
+  function watchThrow(f) {
+    f.timeout = setTimeout(() => {
+      if (flight === f) {
+        cancelThrow();
+        paintDiscard(getActiveGameView());
+      }
+    }, 4500);
+  }
+
+  function animatePlayedCard(ev, discardEl) {
+    const view = getActiveGameView();
+    if (flight?.id === ev.card.id && ev.playerId === view?.myUid) {
+      flight.confirmed = true;
+      window.UnoVFX.sfx.cardPlay();
+      if (flight.landed) {
+        paintDiscard(view);
+        cancelThrow();
+      }
+      return;
+    }
+    window.UnoVFX.playCard({
+      from: getSeatAnchor(ev.playerId), to: discardEl,
+      color: ev.activeColor || ev.card.color,
+      svgHTML: window.UnoCards.renderCardSVG(ev.card),
+    });
+  }
+
   function bindCardDragAndTap(btn, card, isMyTurn, isPlayable, isJumpIn, isLockedLast4) {
     const canActOnCard = isPlayable || isJumpIn;
 
@@ -1096,9 +1176,9 @@
 
       const updateGhost = (curX, curY, tilt) => {
         if (!ghost) return;
-        const gx = curX - rect.width / 2;
-        const gy = curY - rect.height * 0.62;
-        ghost.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(1.12) rotate(${tilt.toFixed(1)}deg)`;
+        const gx = rect.left + curX - startX;
+        const gy = rect.top + curY - startY;
+        ghost.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(1.04) rotate(${tilt.toFixed(1)}deg)`;
       };
 
       const startDrag = (curX, curY) => {
@@ -1164,8 +1244,7 @@
 
       const handleEnd = (endX, endY) => {
         const wasDragging = mode === 'dragging';
-        cleanup();
-        if (!wasDragging) return;
+        if (!wasDragging) { cleanup(); return; }
 
         // On short landscape screens the hand sits to the right of the table.
         const arenaRect = oval.getBoundingClientRect();
@@ -1178,13 +1257,14 @@
         btn.dataset.justDragged = '1';
         setTimeout(() => { delete btn.dataset.justDragged; }, 120);
 
-        if (droppedOnTable) {
-          if (isJumpIn) {
-            commitJumpIn(card.id);
-          } else {
-            attemptPlayCard(card, btn, isMyTurn, isPlayable, isLockedLast4);
-          }
+        if (!droppedOnTable || !btn.isConnected || flight) { cleanup(); return; }
+        if (ghost) {
+          landThrow(ghost, btn, card, rect);
+          ghost = null;
         }
+        cleanup();
+        if (isJumpIn) commitJumpIn(card.id);
+        else attemptPlayCard(card, btn, isMyTurn, isPlayable, isLockedLast4);
       };
 
       return { handleMove, handleEnd, cleanup };
@@ -1192,7 +1272,7 @@
 
     // 1. NATIVE TOUCH HANDLERS (guarantees passive:false preventDefault works on iOS Safari!)
     btn.addEventListener('touchstart', (e) => {
-      if (!canActOnCard || e.touches.length !== 1) return;
+      if (flight || UI.dragActive || !canActOnCard || e.touches.length !== 1) return;
       const t = e.touches[0];
       const touchId = t.identifier;
       const sess = createDragSession(t.clientX, t.clientY, true);
@@ -1229,7 +1309,7 @@
 
     // 2. DESKTOP MOUSE HANDLERS (skipped right after touch to prevent synthetic double-fire)
     btn.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !canActOnCard) return;
+      if (flight || UI.dragActive || e.button !== 0 || !canActOnCard) return;
       if (performance.now() - lastTouchEndAt < 600) return;
       const sess = createDragSession(e.clientX, e.clientY, false);
 
@@ -1252,7 +1332,7 @@
     });
 
     btn.onclick = () => {
-      if (btn.dataset.justDragged === '1') return;
+      if (flight || btn.dataset.justDragged === '1') return;
 
       // 1-TAP INSTANT JUMP-IN
       if (isJumpIn) {
@@ -1315,14 +1395,21 @@
   async function commitPlayCard(cardId, chosenColor) {
     UI.selectedCardId = null;
     if (UI.mode === 'online') {
-      await window.__cloud.sendAction('play', { cardId, color: chosenColor });
+      try {
+        await window.__cloud.sendAction('play', { cardId, color: chosenColor });
+      } catch (err) {
+        if (flight?.id === cardId) cancelThrow();
+        showToast('Không gửi được lượt đánh.');
+      }
       return;
     }
     const view = getActiveGameView();
     const res = window.UnoEngine.playCard(UI.offlineState, view.myIndex, cardId, chosenColor);
     if (res.ok) {
       applyOfflineState(res.state, res.events);
-    } else if (res.reason === 'locked_last4') {
+    } else {
+      cancelThrow();
+      if (res.reason !== 'locked_last4') return;
       showToast('Cấm đánh +4 làm lá cuối — bắt buộc rút thêm 1 lá!');
     }
   }
@@ -1330,7 +1417,12 @@
   async function commitJumpIn(cardId) {
     UI.selectedCardId = null;
     if (UI.mode === 'online') {
-      await window.__cloud.sendAction('jump_in', { cardId });
+      try {
+        await window.__cloud.sendAction('jump_in', { cardId });
+      } catch (err) {
+        if (flight?.id === cardId) cancelThrow();
+        showToast('Không gửi được lượt đánh.');
+      }
       return;
     }
     const view = getActiveGameView();
@@ -1339,10 +1431,11 @@
       clearTimeout(UI.botTimer);
       clearTimeout(UI.botJumpTimer);
       applyOfflineState(res.state, res.events);
-    }
+    } else cancelThrow();
   }
 
   async function handleDrawClick() {
+    if (flight) return;
     const view = getActiveGameView();
     if (!view || view.phase !== 'playing') return;
     if (view.currentTurn !== view.myIndex) {
@@ -1627,13 +1720,41 @@
   /* ------------------------------------------------------------------------
      ONLINE LOBBY & CLOUD BRIDGE
      ------------------------------------------------------------------------ */
+  let addingBot = false;
+  async function addBot(level) {
+    if (addingBot) return;
+    addingBot = true;
+    const start = document.getElementById('btn-lobby-start');
+    start.disabled = true;
+    try {
+      await window.__cloud.hostAddBot(level);
+    } catch (err) {
+      showToast(err.message || 'Chưa thêm được bot.');
+    } finally {
+      addingBot = false;
+      if (UI.screen === 'lobby') renderOnlineLobby();
+    }
+  }
+
   function renderOnlineLobby() {
     const o = UI.onlineData;
     if (!o || !o.roomDoc || !o.publicState) return;
     const { roomId, roomDoc, publicState, isHost, uid } = o;
     const A = window.UnoAvatars;
 
-    document.getElementById('lobby-code-text').textContent = roomId;
+    clearTimeout(UI.codeTimer);
+    const expires = window.__cloud?.codeExpiresAt?.(roomId) ?? Infinity;
+    const refreshCode = () => {
+      if (UI.screen !== 'lobby' || UI.onlineData?.roomId !== roomId) return;
+      const expired = Date.now() >= expires;
+      document.getElementById('lobby-code-text').textContent = expired ? '–' : roomDigit(roomId);
+      document.getElementById('btn-copy-code').classList.toggle('hidden', expired);
+      document.getElementById('code-label').textContent = expired ? 'Dùng link mời' : 'MÃ PHÒNG';
+    };
+    refreshCode();
+    if (Number.isFinite(expires) && expires > Date.now()) {
+      UI.codeTimer = setTimeout(refreshCode, expires - Date.now() + 100);
+    }
     document.getElementById('lobby-role-sub').textContent =
       `${publicState.players.length}/${roomDoc.maxPlayers} · ${isHost ? 'Chủ phòng' : 'Khách'}`;
     document.getElementById('lobby-count').textContent = `${publicState.players.length}/${roomDoc.maxPlayers}`;
@@ -1643,7 +1764,7 @@
 
     const qrBox = document.getElementById('lobby-qr-box');
     if (UI.qrOpen && window.UnoQR) {
-      const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${roomId}`;
+      const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${roomId}&at=${roomDoc.createdAt}`;
       qrBox.innerHTML = window.UnoQR.renderSVG(inviteUrl, 168);
       qrBox.classList.remove('hidden');
     } else {
@@ -1675,11 +1796,14 @@
     }).join('');
 
     const emptyCount = Math.max(0, roomDoc.maxPlayers - publicState.players.length);
-    const emptyHTML = Array.from({ length: emptyCount }, () => `
-      <div class="lobby-empty-slot">+ Chờ bạn bè</div>
-    `).join('');
+    const emptyHTML = Array.from({ length: emptyCount }, () => isHost
+      ? '<button type="button" class="lobby-empty-slot add-bot" data-add-bot>＋ Thêm bot</button>'
+      : '<div class="lobby-empty-slot">Chờ bạn bè</div>').join('');
 
     seatsEl.innerHTML = occupiedHTML + emptyHTML;
+    seatsEl.querySelectorAll('[data-add-bot]').forEach(button => {
+      button.onclick = () => addBot(publicState.players.some(p => p.isBot && p.botLevel === 'easy') ? 'hard' : 'easy');
+    });
 
     seatsEl.querySelectorAll('[data-kick-id]').forEach((b) => {
       b.onclick = (e) => { e.stopPropagation(); window.__cloud.hostRemoveSeat(b.dataset.kickId); };
@@ -1719,7 +1843,7 @@
     if (isHost) {
       startBtn.classList.remove('hidden');
       waitNote.classList.add('hidden');
-      startBtn.disabled = publicState.players.length < 2;
+      startBtn.disabled = addingBot || publicState.players.length < 2;
       startBtn.textContent = publicState.players.length < 2
         ? 'Thêm bạn hoặc Bot để bắt đầu'
         : `Bắt đầu (${publicState.players.length} người)`;
@@ -1930,17 +2054,17 @@
     // Join Online Room
     const joinInp = document.getElementById('input-join-code');
     joinInp.addEventListener('input', () => {
-      const clean = joinInp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      const clean = joinInp.value.replace(/[^0-9]/g, '').slice(0, 1);
       if (joinInp.value !== clean) joinInp.value = clean;
     });
-    const doJoin = async (code) => {
+    const doJoin = async (code, createdAt) => {
       const btn = document.getElementById('btn-join-room');
       btn.disabled = true;
       try {
         if (!window.__cloud || !navigator.onLine) throw new Error('Chưa kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
-        await window.__cloud.joinRoom({ roomId: code, profile: window.UnoStorage.get().profile });
+        await window.__cloud.joinRoom({ roomId: code, createdAt, profile: window.UnoStorage.get().profile });
         joinInp.value = '';
-        showToast(`Đã vào phòng ${code.toUpperCase()}!`);
+        showToast(`Đã vào phòng ${roomDigit(code)}!`);
       } catch (err) {
         showToast(err.message || 'Không thể vào phòng này.');
       } finally {
@@ -1949,16 +2073,16 @@
     };
     document.getElementById('join-form').onsubmit = (event) => {
       event.preventDefault();
-      if (joinInp.value.length !== 6) {
+      if (!/^[0-9]$/.test(joinInp.value)) {
         joinInp.focus();
-        showToast('Nhập đủ 6 chữ cái hoặc chữ số của mã phòng.');
+        showToast('Nhập một số từ 0 đến 9.');
         return;
       }
       doJoin(joinInp.value);
     };
     document.getElementById('btn-resume-online').onclick = () => {
       const s = window.UnoStorage.get().onlineSession;
-      if (s && s.roomId) doJoin(s.roomId);
+      if (s && s.roomId) doJoin(s.roomId, s.createdAt);
     };
 
     // Lobby controls + Lobby Stickers + Lobby Voice/Text Chat
@@ -1967,7 +2091,7 @@
     };
     document.getElementById('btn-lobby-edit-avatar').onclick = () => { closeModal('modal-options'); openProfileModal(); };
     document.getElementById('btn-copy-code').onclick = async () => {
-      const code = UI.onlineData?.roomId;
+      const code = roomDigit(UI.onlineData?.roomId);
       if (!code) return;
       try { await navigator.clipboard.writeText(code); showToast(`Đã copy mã phòng: ${code}`); }
       catch (_) { showToast(`Mã phòng: ${code}`); }
@@ -1975,7 +2099,7 @@
     document.getElementById('btn-copy-link').onclick = async () => {
       const code = UI.onlineData?.roomId;
       if (!code) return;
-      const url = `${window.location.origin}${window.location.pathname}?room=${code}`;
+      const url = `${window.location.origin}${window.location.pathname}?room=${code}&at=${UI.onlineData.roomDoc.createdAt}`;
       try { await navigator.clipboard.writeText(url); showToast('Đã copy link mời! Gửi cho bạn bè để vào thẳng phòng.'); }
       catch (_) { showToast(url); }
     };
@@ -1983,9 +2107,10 @@
       UI.qrOpen = !UI.qrOpen;
       renderOnlineLobby();
     };
-    document.getElementById('btn-lobby-add-bot-easy').onclick = () => window.__cloud.hostAddBot('easy');
-    document.getElementById('btn-lobby-add-bot-med').onclick = () => window.__cloud.hostAddBot('medium');
-    document.getElementById('btn-lobby-add-bot-hard').onclick = () => window.__cloud.hostAddBot('hard');
+    for (const level of ['easy', 'med', 'hard']) {
+      document.getElementById('btn-lobby-add-bot-' + level).onclick = () =>
+        addBot(level === 'med' ? 'medium' : level);
+    }
     document.getElementById('btn-lobby-start').onclick = async () => {
       try {
         await window.__cloud.hostStartMatch(false);
@@ -2154,6 +2279,7 @@
         return;
       }
       UI.pendingWildCardId = null;
+      cancelThrow();
       closeModal('modal-wild');
     };
     document.querySelectorAll('[data-pick-color]').forEach((btn) => {
@@ -2173,6 +2299,7 @@
         }
         const cid = UI.pendingWildCardId;
         UI.pendingWildCardId = null;
+        if (cid && flight?.id === cid) watchThrow(flight);
         if (cid) await commitPlayCard(cid, col);
       };
     });
@@ -2212,14 +2339,14 @@
 
     const params = new URLSearchParams(window.location.search);
     const roomParam = (params.get('room') || '').trim().toUpperCase();
-    if (/^[A-Z0-9]{6}$/.test(roomParam)) {
+    if (/^(?:[0-9]|[A-Z0-9]{6})$/.test(roomParam)) {
       const joinInvitation = async () => {
         if (!window.__cloud) {
           showToast('Chưa kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
           return;
         }
         try {
-          await window.__cloud.joinRoom({ roomId: roomParam, profile: window.UnoStorage.get().profile });
+          await window.__cloud.joinRoom({ roomId: roomParam, createdAt: params.get('at'), profile: window.UnoStorage.get().profile });
           window.history.replaceState({}, '', window.location.pathname);
         } catch (err) {
           showToast(err.message || `Không thể vào phòng ${roomParam}.`);

@@ -10,13 +10,13 @@
   <meta name="apple-mobile-web-app-title" content="UNO" />
   <title>UNO Boardgame — Solo AI &amp; Online</title>
 
-  <link rel="icon" type="image/svg+xml" href="./icon-192.svg?v=7" />
-  <link rel="apple-touch-icon" href="./icon-192.svg?v=7" />
-  <link rel="manifest" href="./manifest.webmanifest?v=7" />
+  <link rel="icon" type="image/svg+xml" href="./icon-192.svg?v=8" />
+  <link rel="apple-touch-icon" href="./icon-192.svg?v=8" />
+  <link rel="manifest" href="./manifest.webmanifest?v=8" />
 
   <link rel="preload" as="font" href="./assets/sky/nunito.woff2" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="./uno-cards.css?v=7" />
-  <link rel="stylesheet" href="./uno-vfx.css?v=7" />
+  <link rel="stylesheet" href="./uno-cards.css?v=8" />
+  <link rel="stylesheet" href="./uno-vfx.css?v=8" />
 
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -1229,7 +1229,7 @@
     }
     .toast.is-show { opacity: 1; transform: translate(-50%, 0); }
   </style>
-  <link rel="stylesheet" href="./sky.css?v=7" />
+  <link rel="stylesheet" href="./sky.css?v=8" />
 </head>
 <body>
   <!-- Internal SVG Icon Sprite (Zero external icon CDN) -->
@@ -1352,7 +1352,9 @@
       <h1 class="mode-title">Chọn chế độ chơi</h1>
       <section class="mode-grid" aria-label="Chọn chế độ chơi">
         <button type="button" class="mode-card mode-solo" data-open-setup="solo">
-          <img src="./assets/sky/solo.webp" alt="" draggable="false" />
+          <span class="cat-art solo-art" aria-hidden="true">
+            <img src="./assets/avatars/av-03.webp" alt="" draggable="false" />
+          </span>
           <span class="mode-copy">
             <strong>Solo AI</strong>
             <span>Đấu với máy</span>
@@ -1360,10 +1362,13 @@
           <svg class="mode-go" aria-hidden="true"><use href="#icon-go"/></svg>
         </button>
         <button type="button" class="mode-card mode-online" data-open-setup="online">
-          <img src="./assets/sky/online.webp" alt="" draggable="false" />
+          <span class="cat-art team-art" aria-hidden="true">
+            <img src="./assets/avatars/av-02.webp" alt="" draggable="false" />
+            <img src="./assets/avatars/av-01.webp" alt="" draggable="false" />
+          </span>
           <span class="mode-copy">
             <strong>Online</strong>
-            <span>Tạo phòng cùng bạn bè</span>
+            <span>Bạn bè và bot</span>
           </span>
           <svg class="mode-go" aria-hidden="true"><use href="#icon-go"/></svg>
         </button>
@@ -1378,11 +1383,11 @@
               <path d="m18 12 2.5 5 5.5 1-4 4 1 5-5-2.7-5 2.7 1-5-4-4 5.5-1z" fill="#ac4d1b"/>
             </g>
           </svg>
-          Vào phòng bằng mã
+          Mã phòng
           <span class="sync-led led-syncing" id="home-sync-led" aria-label="Trạng thái đồng bộ"></span>
         </label>
         <form id="join-form">
-          <input type="text" id="input-join-code" class="input-field code-input tabular-nums" maxlength="6" placeholder="Nhập mã 6 ký tự" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          <input type="text" id="input-join-code" class="input-field code-input tabular-nums" maxlength="1" inputmode="numeric" pattern="[0-9]" placeholder="0 – 9" autocomplete="off" autocapitalize="characters" spellcheck="false" />
           <button type="submit" class="btn" id="btn-join-room">Vào phòng <svg width="20" height="20" aria-hidden="true"><use href="#icon-go"/></svg></button>
         </form>
       </section>
@@ -1460,8 +1465,8 @@
             <span class="lobby-mini-card" style="background:#1EC95B;transform:rotate(12deg);">⇄</span>
           </div>
           <div>
-            <div style="font-size:10px;font-weight:800;color:#713F12;">MÃ PHÒNG</div>
-            <div id="lobby-code-text" class="room-code-value tabular-nums">------</div>
+            <div id="code-label" style="font-size:10px;font-weight:800;color:#713F12;">MÃ PHÒNG</div>
+            <div id="lobby-code-text" class="room-code-value tabular-nums">–</div>
           </div>
         </div>
         <div class="room-code-actions no-zoom-tap">
@@ -1487,13 +1492,13 @@
         <div id="lobby-seats" class="lobby-seat-grid"></div>
         <div id="lobby-bot-actions" class="bot-add-btns hidden no-zoom-tap">
           <button type="button" class="bot-add-btn" id="btn-lobby-add-bot-easy">
-            <img src="./assets/mascots/bot-meo-ngo.webp" alt="" /><span>+ Mèo Ngơ</span>
+            <img src="./assets/mascots/bot-meo-ngo.webp" alt="" /><span>Mèo Ngơ</span>
           </button>
           <button type="button" class="bot-add-btn" id="btn-lobby-add-bot-med">
-            <img src="./assets/mascots/bot-cao-tinh-ranh.webp" alt="" /><span>+ Cáo Ranh</span>
+            <img src="./assets/mascots/bot-cao-tinh-ranh.webp" alt="" /><span>Cáo Ranh</span>
           </button>
           <button type="button" class="bot-add-btn" id="btn-lobby-add-bot-hard">
-            <img src="./assets/mascots/bot-cu-than-toc.webp" alt="" /><span>+ Cú Tốc</span>
+            <img src="./assets/mascots/bot-cu-than-toc.webp" alt="" /><span>Cú Tốc</span>
           </button>
         </div>
       </section>
@@ -1554,6 +1559,7 @@
 
       <!-- Table and card drop zone -->
       <div id="arena-ring" role="group" class="table-oval">
+        <span class="turn-direction" aria-hidden="true"></span>
         <div class="piles-row">
           <div class="pile-unit">
             <div class="draw-stack-wrap" id="draw-pile-slot"></div>
@@ -1794,15 +1800,15 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Modular Zero-Build Scripts (Cache-Synced ?v=7) -->
-  <script src="./uno-avatars.js?v=7" defer></script>
-  <script src="./uno-cards.js?v=7" defer></script>
-  <script src="./uno-vfx.js?v=7" defer></script>
-  <script src="./uno-voice.js?v=7" defer></script>
-  <script src="./uno-storage.js?v=7" defer></script>
-  <script src="./uno-engine.js?v=7" defer></script>
-  <script src="./app-qr.js?v=7" defer></script>
-  <script src="./app-ui.js?v=7" defer></script>
-  <script type="module" src="./app-cloud.js?v=7" async></script>
+  <!-- Modular Zero-Build Scripts (Cache-Synced ?v=8) -->
+  <script src="./uno-avatars.js?v=8" defer></script>
+  <script src="./uno-cards.js?v=8" defer></script>
+  <script src="./uno-vfx.js?v=8" defer></script>
+  <script src="./uno-voice.js?v=8" defer></script>
+  <script src="./uno-storage.js?v=8" defer></script>
+  <script src="./uno-engine.js?v=8" defer></script>
+  <script src="./app-qr.js?v=8" defer></script>
+  <script src="./app-ui.js?v=8" defer></script>
+  <script type="module" src="./app-cloud.js?v=8" async></script>
 </body>
 </html>

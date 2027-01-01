@@ -37,7 +37,16 @@ const FIREBASE_CONFIG = {
   measurementId: 'G-K8C85KHKJG',
 };
 
-const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// Keep Firestore's six-character document IDs. A digit is a short-lived lobby
+// lookup, while invitations and saved sessions always identify the exact room.
+const WINDOW_MS = 30 * 60 * 1000;
+const codeWindow = () => Math.floor(Date.now() / WINDOW_MS);
+function roomKeys(digit, slot = codeWindow()) {
+  return [slot, slot - 1].map(n => '0' + n.toString(36).toUpperCase().padStart(4, '0') + digit);
+}
+function displayCode(id) {
+  return /^0[A-Z0-9]{4}[0-9]$/.test(id) ? id.slice(-1) : id;
+}
 const BOT_FALLBACK_NAMES = ['Mèo Ngơ', 'Cáo Tinh Ranh', 'Cú Thần Tốc', 'Corgi Ngáo', 'Husky Bom'];
 const BOT_FALLBACK_AVATARS = ['bot-meo-ngo', 'bot-cao-tinh-ranh', 'bot-cu-than-toc', 'dog-ngao-corgi-tennis', 'dog-ngao-husky-bom'];
 
@@ -118,14 +127,6 @@ function runAfterAuth(fn) {
     pendingBeforeAuth.push({ fn, resolve, reject });
     authReady.then(() => flushPendingQueue());
   });
-}
-
-function genRoomCode() {
-  let code = '';
-  for (let i = 0; i < 6; i++) {
-    code += ROOM_ALPHABET[Math.floor(Math.random() * ROOM_ALPHABET.length)];
-  }
-  return code;
 }
 
 function safeNow(prevTs) {
@@ -897,62 +898,56 @@ async function createRoom({ profile, settings, maxPlayers }) {
       lastSeenAt: Date.now(),
     };
 
-    // Try up to 4 times to generate an unused 6-char room code
-    let roomId = genRoomCode();
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const existing = await getDoc(doc(db, 'uno_rooms', roomId));
-      if (!existing.exists()) break;
-      roomId = genRoomCode();
-    }
-
+    // Read both sides of the half-hour boundary before claiming a number.
+    // Transactions prevent simultaneous creators overwriting a lobby.
+    const first = Math.floor(Math.random() * 10);
     const now = Date.now();
-    const pubState = {
-      id: `uno-${roomId}`,
-      mode: 'online',
-      phase: 'lobby',
-      roundNumber: 1,
-      settings: cfg,
-      players: [hostPlayer],
-      lastEvents: [],
-      lastEmote: null,
-    };
-
-    await setDoc(doc(db, 'uno_rooms', roomId), {
-      roomId,
-      hostUid: currentUid,
-      participantUids: [currentUid],
-      status: 'lobby',
-      maxPlayers: maxP,
-      botCount: 0,
-      version: 1,
-      createdAt: now,
-      updatedAt: now,
-      hostHeartbeatAt: now,
-      lastActorUid: currentUid,
-      publicStateJson: JSON.stringify(pubState),
-    });
+    let roomId;
+    for (let k = 0; k < 10 && !roomId; k++) {
+      const digit = String((first + k) % 10);
+      roomId = await runTransaction(db, async tx => {
+        const [key, prior] = roomKeys(digit);
+        const ref = doc(db, 'uno_rooms', key);
+        const [cur, prev] = await Promise.all([tx.get(ref), tx.get(doc(db, 'uno_rooms', prior))]);
+        if (cur.exists() || prev.data()?.status === 'lobby') return null;
+        const pubState = {
+          id: 'uno-' + key, mode: 'online', phase: 'lobby', roundNumber: 1,
+          settings: cfg, players: [hostPlayer], lastEvents: [], lastEmote: null,
+        };
+        tx.set(ref, {
+          roomId: key, hostUid: currentUid, participantUids: [currentUid],
+          status: 'lobby', maxPlayers: maxP, botCount: 0, version: 1,
+          createdAt: now, updatedAt: now, hostHeartbeatAt: now,
+          lastActorUid: currentUid, publicStateJson: JSON.stringify(pubState),
+        });
+        return key;
+      });
+    }
+    if (!roomId) throw new Error('Cả 10 mã đều đã được dùng. Vui lòng thử lại sau.');
 
     attachRoom(roomId);
-    window.UnoStorage?.saveOnlineSession({ roomId, uid: currentUid, joinedAt: now });
-    return { roomId, uid: currentUid };
+    window.UnoStorage?.saveOnlineSession({ roomId, uid: currentUid, createdAt: now, joinedAt: now });
+    return { roomId, code: displayCode(roomId), uid: currentUid };
   });
 }
 
-async function joinRoom({ roomId, profile }) {
+async function joinRoom({ roomId, profile, createdAt }) {
   return runAfterAuth(async () => {
-    const code = String(roomId || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-    if (!/^[A-Z0-9]{6}$/.test(code)) {
-      throw new Error('Mã phòng phải gồm đúng 6 ký tự chữ/số.');
-    }
+    const input = String(roomId ?? '').trim().toUpperCase();
+    if (!/^(?:[0-9]|[A-Z0-9]{6})$/.test(input)) throw new Error('Nhập một số từ 0 đến 9.');
     notifyLed('syncing');
-    const roomRef = doc(db, 'uno_rooms', code);
-
+    let code, generation;
     await runTransaction(db, async (tx) => {
-      const snap = await tx.get(roomRef);
-      if (!snap.exists()) {
-        throw new Error('Không tìm thấy phòng chơi này.');
-      }
+      const keys = input.length === 1 ? roomKeys(input) : [input];
+      const snaps = await Promise.all(keys.map(key => tx.get(doc(db, 'uno_rooms', key))));
+      const snap = snaps.find(s => s.data()?.status === 'lobby') ||
+        snaps.find(s => s.data()?.participantUids.includes(currentUid)) || snaps.find(s => s.exists());
+      if (!snap) throw new Error('Không tìm thấy phòng. Hãy thử link mời.');
       const data = snap.data();
+      generation = data.createdAt;
+      if (createdAt && Number(createdAt) !== generation) throw new Error('Phòng này đã đóng.');
+      code = snap.id;
+      const roomRef = snap.ref;
 
       // Already seated (e.g., page refresh / reconnect!) -> resume immediately!
       if (data.participantUids.includes(currentUid)) {
@@ -997,7 +992,7 @@ async function joinRoom({ roomId, profile }) {
     });
 
     attachRoom(code);
-    window.UnoStorage?.saveOnlineSession({ roomId: code, uid: currentUid, joinedAt: Date.now() });
+    window.UnoStorage?.saveOnlineSession({ roomId: code, uid: currentUid, createdAt: generation, joinedAt: Date.now() });
 
     // If reconnecting mid-match, notify host to reclaim control from AFK bot!
     setTimeout(() => {
@@ -1013,7 +1008,7 @@ async function joinRoom({ roomId, profile }) {
 async function hostAddBot(botPresetKey) {
   if (!activeRoomId || !lastRoomDoc || lastRoomDoc.hostUid !== currentUid || lastRoomDoc.status !== 'lobby') return;
   const pub = lastPublicState;
-  if (!pub || pub.players.length >= lastRoomDoc.maxPlayers) return;
+  if (!pub || pub.players.length >= lastRoomDoc.maxPlayers) throw new Error('Phòng đã đủ người.');
   const botIdx = pub.players.filter((p) => p.isBot).length;
   const mascots = window.UnoAvatars?.BOT_MASCOTS || [];
   let preset = null;
@@ -1033,8 +1028,9 @@ async function hostAddBot(botPresetKey) {
   }
 
   let botName = preset ? preset.name : BOT_FALLBACK_NAMES[botIdx % BOT_FALLBACK_NAMES.length];
-  const sameCount = pub.players.filter((p) => p.name === botName || p.name.startsWith(`${botName} `)).length;
-  if (sameCount > 0) botName = `${botName} ${sameCount + 1}`;
+  const base = botName;
+  let suffix = 1;
+  while (pub.players.some(p => p.name === botName)) botName = base + ' ' + (++suffix);
 
   const bot = {
     id: `bot-${Date.now().toString(36)}-${botIdx}`,
@@ -1201,6 +1197,9 @@ async function leaveRoom() {
 }
 
 window.__cloud = {
+  displayCode,
+  codeExpiresAt: id => displayCode(id) === id ? Infinity :
+    (parseInt(id.slice(1, 5), 36) + 2) * WINDOW_MS,
   getUid: () => currentUid,
   getSyncStatus: () => syncStatus,
   getActiveRoomId: () => activeRoomId,
