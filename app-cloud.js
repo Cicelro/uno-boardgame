@@ -270,7 +270,13 @@ async function hostCommitState(roomId, nextStatus, engineState, lobbyPublicOverr
     const participantUids = nextParticipantsOverride || lastRoomDoc.participantUids;
     const prevChats = Array.isArray(lastPublicState?.recentChats) ? lastPublicState.recentChats : [];
     const nextChats = extraChat ? [...prevChats, extraChat].slice(-20) : prevChats;
-    const pub = lobbyPublicOverride || buildPublicStateFromEngine(
+    const socialUpdate = extraChat || extraEmote ? {
+      ...lastPublicState,
+      lastChat: extraChat ?? lastPublicState.lastChat ?? null,
+      lastEmote: extraEmote ?? lastPublicState.lastEmote ?? null,
+      recentChats: nextChats,
+    } : null;
+    const pub = socialUpdate || lobbyPublicOverride || buildPublicStateFromEngine(
       engineState,
       extraEmote !== undefined ? extraEmote : (lastPublicState && lastPublicState.lastEmote),
       null,
@@ -476,11 +482,9 @@ async function applyOnlineIntent(roomId, actorUid, kind, payload) {
       senderName: p ? p.name : 'Người chơi',
       at: Date.now(),
     };
-    if (hostFullState) {
-      await hostCommitState(roomId, lastRoomDoc.status, hostFullState, null, null, emoteObj);
-    } else if (lastPublicState) {
-      const nextPub = { ...lastPublicState, lastEmote: emoteObj };
-      await hostCommitState(roomId, lastRoomDoc.status, null, nextPub, null, emoteObj);
+    // Social messages change only the public room. Keep deck and hands untouched.
+    if (lastPublicState) {
+      await hostCommitState(roomId, lastRoomDoc.status, null, null, null, emoteObj);
     }
     return;
   }
@@ -498,12 +502,9 @@ async function applyOnlineIntent(roomId, actorUid, kind, payload) {
       text,
       at: Date.now(),
     };
-    if (hostFullState) {
-      await hostCommitState(roomId, lastRoomDoc.status, hostFullState, null, null, undefined, chatObj);
-    } else if (lastPublicState) {
-      const prevChats = Array.isArray(lastPublicState.recentChats) ? lastPublicState.recentChats : [];
-      const nextPub = { ...lastPublicState, lastChat: chatObj, recentChats: [...prevChats, chatObj].slice(-20) };
-      await hostCommitState(roomId, lastRoomDoc.status, null, nextPub, null, undefined, chatObj);
+    // Social messages change only the public room. Keep deck and hands untouched.
+    if (lastPublicState) {
+      await hostCommitState(roomId, lastRoomDoc.status, null, null, null, undefined, chatObj);
     }
     return;
   }
@@ -709,8 +710,10 @@ function startWatchdogs(roomId) {
   clearInterval(hostHeartbeatTimer);
   clearInterval(guestWatchdogTimer);
 
-  // Host sends lightweight heartbeat every 5s
-  hostHeartbeatTimer = setInterval(async () => {
+  // A heartbeat must never race a start or turn commit for the same version.
+  const epoch = roomEpoch;
+  const sendHeartbeat = async () => {
+    if (epoch !== roomEpoch || activeRoomId !== roomId) return;
     if (!lastRoomDoc || !currentUid || lastRoomDoc.hostUid !== currentUid) return;
     if (navigator.onLine === false || Date.now() - lastRoomDoc.hostHeartbeatAt < 4500) return;
     try {
@@ -726,17 +729,28 @@ function startWatchdogs(roomId) {
       };
       if (lastRoomDoc.status === 'lobby') {
         // Joining guests also change the room version. Retry against the latest lobby.
-        await runTransaction(db, async tx => {
+        const sent = await runTransaction(db, async tx => {
           const snap = await tx.get(ref);
           if (!snap.exists() || activeRoomId !== roomId) return;
           const room = snap.data();
           if (room.hostUid !== currentUid || room.status !== 'lobby') return;
-          if (Date.now() - room.hostHeartbeatAt >= 4500) tx.update(ref, heartbeat(room));
+          if (Date.now() - room.hostHeartbeatAt < 4500) return;
+          const patch = heartbeat(room);
+          tx.update(ref, patch);
+          return patch;
         });
+        if (sent && epoch === roomEpoch && lastRoomDoc?.version === sent.version - 1) {
+          lastRoomDoc = { ...lastRoomDoc, ...sent };
+        }
       } else {
         await updateDoc(ref, heartbeat(lastRoomDoc));
       }
-    } catch (_) {}
+    } catch (err) {
+      console.warn('[UNO Cloud] Heartbeat failed', err.code);
+    }
+  };
+  hostHeartbeatTimer = setInterval(() => {
+    hostWriteChain = hostWriteChain.then(sendHeartbeat, sendHeartbeat);
   }, 5500);
 
   // Guests watch for stale host (>15s no heartbeat) -> trigger seamless Host Migration

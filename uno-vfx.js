@@ -1070,21 +1070,48 @@
     const prev = activeChatBubbles.get(key);
     if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
 
-    const anchorBottom = pt.rect ? pt.rect.bottom + 8 : pt.y + 34;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const clampedX = Math.max(104, Math.min(vw - 104, pt.x));
-    const tailOffsetPct = Math.max(18, Math.min(82, 50 + ((pt.x - clampedX) / 180) * 100));
-    const clampedY = Math.min(vh - 76, anchorBottom);
-
     const el = document.createElement('div');
     el.className = 'avatar-chat-bubble';
-    el.style.setProperty('--x', `${clampedX}px`);
-    el.style.setProperty('--y', `${clampedY}px`);
-    el.style.setProperty('--tail-x', `${tailOffsetPct.toFixed(0)}%`);
-    el.textContent = String(o.text).trim().slice(0, 100);
+    const body = document.createElement('span');
+    body.textContent = String(o.text).trim().slice(0, 100);
+    el.appendChild(body);
     activeChatBubbles.set(key, el);
     addTransientNode(el, 4950);
+
+    const seat = o.anchor?.closest?.('.ring-seat');
+    const rect = pt.rect || { left: pt.x, right: pt.x, bottom: pt.y, top: pt.y };
+    const self = o.anchor?.id === 'my-seat-anchor';
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const vw = window.innerWidth;
+    let x = pt.x;
+    let y = (seat?.getBoundingClientRect().bottom ?? rect.bottom) + 7;
+    if (self) {
+      el.classList.add('above');
+      y = rect.top - h - 10;
+    } else if (o.anchor?.hasAttribute?.('data-lobby-av') ||
+        (seat && vw > 360 && (pt.x < vw * .3 || pt.x > vw * .7) &&
+        rect.bottom + h + 30 > document.getElementById('arena-ring').getBoundingClientRect().top)) {
+      const left = pt.x > vw / 2;
+      el.classList.add('side');
+      el.classList.toggle('left', left);
+      x = left ? rect.left - w / 2 - 9 : rect.right + w / 2 + 9;
+      y = pt.y - h / 2;
+    }
+    if (seat && !el.classList.contains('side')) {
+      const pileTop = document.getElementById('draw-pile-slot').getBoundingClientRect().top;
+      if (y + h > pileTop && pt.x > vw * .33 && pt.x < vw * .67) {
+        el.classList.add('side');
+        x = rect.right + w / 2 + 8;
+        y = rect.top;
+      }
+    }
+    const cx = Math.max(w / 2 + 6, Math.min(vw - w / 2 - 6, x));
+    el.style.setProperty('--x', cx + 'px');
+    el.style.setProperty('--y', Math.max(6, Math.min(window.innerHeight - h - 6, y)) + 'px');
+    el.style.setProperty('--tail-x', Math.max(12, Math.min(w - 12, pt.x - cx + w / 2)) + 'px');
+    setTimeout(() => {
+      if (activeChatBubbles.get(key) === el) activeChatBubbles.delete(key);
+    }, 5000);
   }
 
   function setConfig(partial) {
@@ -1119,3 +1146,4 @@
     triggerShake,
   };
 })(window);
+

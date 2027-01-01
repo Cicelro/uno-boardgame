@@ -117,9 +117,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   filter: drop-shadow(0 2px #f27610);
 }
 .mode-title::after { transform: scaleX(-1); }
-.mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(16px, 2.2vw, 26px); }
+.mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: clamp(16px, 2.2vw, 26px); }
 .mode-solo { --light: #fff6ee; --base: #ffd7ce; --edge: #efaea3; --shade: #a92f36; }
-.mode-pass { --light: #fffce9; --base: #ffea9f; --edge: #e9c46a; --shade: #884300; }
 .mode-online { --light: #effeff; --base: #c1eaff; --edge: #99c6ed; --shade: #1456ad; }
 .mode-card {
   position: relative;
@@ -178,7 +177,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
   color: var(--shade);
 }
 .mode-copy span { font-size: clamp(13px, 1.5vw, 16px); font-weight: 800; color: var(--ink); }
-.mode-pass .mode-copy span { color: #672708; text-shadow: none; }
 .mode-go {
   grid-row: 2;
   width: clamp(36px, 4vw, 44px);
@@ -338,7 +336,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 /* Dialogs and waiting room */
 .modal-backdrop { background: #172e525c; backdrop-filter: blur(6px); }
-.modal-sheet, .curtain-card, .card-box {
+.modal-sheet, .card-box {
   border: 2px solid #eceaff;
   box-shadow: 0 5px 0 #a296d5, 0 15px 42px #10063366;
   border-radius: 24px;
@@ -352,7 +350,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .modal-header .btn { background: white; border: var(--rim); color: var(--ink); border-radius: 50%; }
 #setup-title::before { content: ''; width: 52px; height: 52px; background: center/contain no-repeat; }
 [data-mode="solo"] #setup-title::before { background-image: url('./assets/sky/solo.webp'); }
-[data-mode="pass_play"] #setup-title::before { background-image: url('./assets/sky/pass.webp'); }
 [data-mode="online"] #setup-title::before { background-image: url('./assets/sky/online.webp'); }
 .field-label { font-size: 14px; font-weight: 900; }
 .seg-item.is-active, .switch-btn.is-on {
@@ -364,7 +361,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .seg-item.is-active { font-weight: 1000; }
 .modal-footer { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 #btn-confirm-setup { flex: 2; font-size: 16px; }
-.pass-curtain { background: var(--bg); }
 .brand-sub, .game-sub-pill { color: var(--muted); }
 #view-lobby .home-main { gap: 16px; }
 .room-code-banner { background: linear-gradient(130deg, #ffe765, #ffbd37); border: 2px solid #fff498; }
@@ -391,17 +387,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .game-sub-pill { font-size: 12px; }
 .game-shell { background: transparent; }
 .table-oval {
-  background: radial-gradient(ellipse, #fff 12%, var(--table-tint, #e3f1ff));
-  box-shadow: inset 0 0 0 5px #fff, 0 0 0 6px #fff, 0 10px 0 #c8d9ed, 0 18px 32px #35557c24;
+  background: transparent; border-width: 2px; box-shadow: none;
 }
-.table-orbit-svg { opacity: .8; }
-.orbit-arrow, .color-pill, .dir-pill, .ring-name-tag, .pile-count-badge {
+.ring-name-tag, .pile-count-badge {
   background: white;
   border: 1px solid var(--line);
   color: var(--ink);
   box-shadow: var(--depth);
 }
-.orbit-arrow { color: var(--ring-border); border: 2px solid currentColor; }
 .ring-name-tag { padding: 3px 9px; font-size: 12px; }
 .ring-av-wrap, .my-av-circle { border-color: white; box-shadow: 0 4px #bdd0eb; }
 .ring-seat.is-turn .ring-name-tag { background: #ffda4b; color: #321541; }
@@ -421,7 +414,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .my-seat-pill { gap: 14px; }
 .turn-status-main { color: var(--ink); font-size: 17px; }
-.my-count-badge-inline { white-space: nowrap; border: var(--rim); background: var(--soft); color: var(--ink); font-size: 13px; }
 .hand-scroll .uno-card.is-dimmed { opacity: 1; filter: saturate(.45) brightness(.92); }
 .hand-scroll .uno-card.is-playable { box-shadow: 0 0 0 2px #fff, 0 0 12px #cebcff87; }
 @media (min-width: 640px) {
@@ -438,11 +430,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .ring-seat.is-turn { top: max(57px, var(--sy)); }
   .ring-name-tag { padding: 2px 5px; font-size: 11px; }
   .turn-status-main { font-size: 14px; }
-  .my-count-badge-inline { font-size: 11px; padding-inline: 6px; }
   .turn-bar:has(#btn-call-uno:not(.hidden), #btn-reclaim-afk:not(.hidden)) { flex-wrap: wrap; }
   .turn-actions { margin-left: auto; }
   .player-dock { padding-inline: 12px; }
-  .arena-pills { bottom: -19px; }
   .pile-count-badge { font-size: 11px; }
 }
 @media (max-height: 740px) {
@@ -459,7 +449,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .turn-status-main { font-size: 12px; }
   .turn-actions { gap: 4px; }
   .turn-actions .btn-icon { width: 38px; }
-  .my-count-badge-inline { display: none; }
   .piles-row { gap: 10px; }
   .piles-row .uno-card { --uno-card-w: 78px; }
 }
@@ -468,7 +457,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mode-card, .mode-card img { transition: none; }
-  .orbit-arrow, .table-orbit-path, .ring-turn-arrow, .sync-led.led-syncing { animation: none; }
+  .ring-turn-arrow, .sync-led.led-syncing { animation: none; }
 }
 
 /* Keep the draw pile reachable when the phone is held horizontally. */
@@ -488,13 +477,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .table-oval { width: 65%; height: 50%; min-height: 132px; margin-top: 56px; }
   .piles-row { gap: 9px; }
   .piles-row .uno-card { --uno-card-w: 60px; }
-  .pile-count-badge, .dir-pill, .color-pill { font-size: 10px; padding: 2px 5px; }
-  .orbit-arrow-left { left: 0; }
-  .orbit-arrow-right { right: 0; }
   .player-dock { overflow-y: auto; }
   .player-dock > * { flex-shrink: 0; }
-  .pass-curtain { padding: 8px; }
-  .curtain-card { padding: 12px; gap: 4px; }
 }
 
 
@@ -504,3 +488,57 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .extra-rules { border-top: 1px solid var(--line); }
 .extra-rules summary { padding: 14px 0; font-weight: 900; cursor: pointer; }
 .extra-rules > div { margin-bottom: 12px; }
+.table-oval.is-drop-active, .table-oval.is-drop-jumpin { border-width: 3px; box-shadow: none; }
+.player-dock { position: relative; }
+#chat-preview {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(100% + 8px);
+  width: max-content;
+  max-width: min(90%, 420px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: #fffffff5;
+  border: var(--rim);
+  border-radius: 14px;
+  padding: 6px 12px;
+  color: var(--ink);
+  font: 700 13px Nunito, sans-serif;
+  cursor: pointer;
+}
+.chat-log-mini { overflow-wrap: anywhere; }
+.chat-log-mini > div { flex: none; }
+.chat-log-mini b { color: #245aa6; margin-right: 4px; }
+.chat-panel { background: white; border: var(--rim); }
+#chat-input { min-width: 0; font-size: 16px; }
+@media (max-height: 560px) and (min-width: 540px) {
+  #chat-preview { position: static; transform: none; margin: 0 auto; }
+}
+.avatar-chat-bubble {
+  width: max-content;
+  max-width: min(42vw, 178px);
+  border: 1px solid #cddff1;
+  background: #fffffff7;
+  color: var(--ink);
+  box-shadow: 0 3px 10px #29446712;
+  font: 700 13px/1.3 Nunito, sans-serif;
+  padding: 5px 10px;
+}
+.avatar-chat-bubble::before { border-width: 1px; border-color: #cddff1; }
+.avatar-chat-bubble.side::before { left: 0; top: calc(50% - 4px); transform: translateX(-50%) rotate(-45deg); }
+.avatar-chat-bubble.left::before { left: 100%; transform: translateX(-50%) rotate(135deg); }
+.avatar-chat-bubble.above::before { top: auto; bottom: -5px; transform: translateX(-50%) rotate(225deg); }
+.avatar-chat-bubble span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+/* On small screens the composer occupies the hand area, leaving the table in place. */
+@media (max-height: 780px) and (orientation: portrait) {
+  .player-dock:has(#chat-panel:not(.hidden)) .hand-scroll { display: none; }
+  #chat-log-mini { max-height: 51px; }
+  #chat-panel { min-height: 144px; }
+}
+@media (max-height: 650px) and (orientation: portrait) {
+  .table-oval { min-height: 140px; margin-top: 78px; }
+  .piles-row .uno-card { --uno-card-w: 68px; }
+  .avatar-chat-bubble { font-size: 11px; padding: 4px 7px; max-width: 31vw; }
+}

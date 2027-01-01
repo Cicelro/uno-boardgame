@@ -26,14 +26,6 @@
     5: [{ x: 10, y: 58 }, { x: 22, y: 16 }, { x: 50, y: 10 }, { x: 78, y: 16 }, { x: 90, y: 58 }],
   };
 
-  const TABLE_TINTS = {
-    red: '#FFF1F3',
-    yellow: '#FEFCE8',
-    green: '#F0FDF4',
-    blue: '#EFF6FF',
-    wild: '#F1F5F9',
-  };
-
   const UI = {
     screen: 'home',
     mode: 'solo',
@@ -42,8 +34,6 @@
     selectedCardId: null,
     pendingWildCardId: null,
     pendingWildFirst: false,
-    passCurtainForId: null,
-    passRevealedForId: null,
     stickerDrawerOpen: false,
     chatPanelOpen: false,
     localChatLog: [],
@@ -54,7 +44,7 @@
     countdownTimer: null,
     seenEventIds: new Set(),
     seenEmoteId: null,
-    seenChatId: null,
+    previewTimer: null,
     resultShownKey: null,
     confirmAction: null,
     openModals: new Set(),
@@ -225,6 +215,11 @@
   }
 
   function switchScreen(name) {
+    if (UI.screen !== name) {
+      clearTimeout(UI.previewTimer);
+      document.querySelectorAll('.avatar-chat-bubble').forEach(el => el.remove());
+      document.getElementById('chat-preview').classList.add('hidden');
+    }
     UI.screen = name;
     document.getElementById('view-home').classList.toggle('hidden', name !== 'home');
     document.getElementById('view-lobby').classList.toggle('hidden', name !== 'lobby');
@@ -236,7 +231,6 @@
       clearInterval(UI.countdownTimer);
       UI.stickerDrawerOpen = false;
       UI.chatPanelOpen = false;
-      document.getElementById('pass-curtain').classList.remove('is-open');
     }
     if (window.UnoVoice && window.UnoVoice.isListening()) {
       window.UnoVoice.stop();
@@ -265,9 +259,9 @@
 
     const saved = store.savedOfflineGame;
     const resBox = document.getElementById('resume-offline-box');
-    if (saved && (saved.phase === 'playing' || saved.phase === 'round_over')) {
+    if (saved?.mode === 'solo' && (saved.phase === 'playing' || saved.phase === 'round_over')) {
       resBox.classList.remove('hidden');
-      const modeName = saved.mode === 'pass_play' ? 'Pass & Play' : 'Solo AI';
+      const modeName = 'Solo AI';
       document.getElementById('resume-offline-sub').textContent =
         `${modeName} · ${saved.players.length} người · Ván ${saved.roundNumber}`;
     } else {
@@ -285,11 +279,10 @@
   }
 
   /* ------------------------------------------------------------------------
-     SETUP MODAL (Solo AI / Pass & Play / Online)
+     SETUP MODAL (Solo AI / Online)
      ------------------------------------------------------------------------ */
   function openSetupModal(mode) {
-    const prof = window.UnoStorage.get().profile;
-    const defaultPassAvs = ['av-02', 'av-03', 'av-05', 'dog-ngao-corgi-tennis', 'av-06'];
+    if (mode !== 'online' && mode !== 'solo') return;
     UI.setupDraft = {
       mode,
       playerCount: 4,
@@ -299,20 +292,10 @@
       matchType: 'single',
       targetScore: 500,
       turnTimerSec: mode === 'online' ? 30 : 0,
-      passSeats: [
-        { name: prof.name, avatar: prof.avatar, isBot: false, botLevel: 'easy' },
-        ...defaultPassAvs.map((av, i) => ({
-          name: `Người chơi ${i + 2}`,
-          avatar: av,
-          isBot: false,
-          botLevel: 'easy',
-        })),
-      ],
     };
 
     const titles = {
       solo: 'Solo AI',
-      pass_play: 'Pass & Play',
       online: 'Tạo phòng Online',
     };
     document.getElementById('modal-setup').dataset.mode = mode;
@@ -340,29 +323,6 @@
             <button type="button" class="seg-item ${d.botLevel === 'easy' ? 'is-active' : ''}" data-set-bot="easy">Dễ (Mèo Ngơ)</button>
             <button type="button" class="seg-item ${d.botLevel === 'hard' ? 'is-active' : ''}" data-set-bot="hard">Khó (Cáo / Cú)</button>
           </div>
-        </div>
-      `;
-    } else if (d.mode === 'pass_play') {
-      const rows = d.passSeats.slice(0, d.playerCount).map((seat, i) => {
-        const meta = A.getAvatarMeta(seat.avatar);
-        return `
-          <div class="seat-row">
-            <div class="seat-left" style="flex:1;">
-              <span class="seat-av" style="background:${meta.bg};">${A.renderAvatarImg(meta.id)}</span>
-              <input type="text" class="input-field pass-name-inp" data-seat-idx="${i}" value="${esc(seat.name)}" maxlength="20" style="min-height:38px;" />
-            </div>
-            ${i === 0
-              ? `<span class="badge-tag">Người 1</span>`
-              : `<button type="button" class="btn no-zoom-tap pass-type-btn" data-seat-idx="${i}" style="min-height:38px;padding:0 10px;font-size:12px;">
-                  ${seat.isBot ? (seat.botLevel === 'hard' ? '🤖 Bot Khó' : '🤖 Bot Dễ') : '👤 Người'}
-                </button>`}
-          </div>
-        `;
-      }).join('');
-      modeSpecificHTML = `
-        <div>
-          <span class="field-label">Chỗ ngồi</span>
-          <div class="seat-list">${rows}</div>
         </div>
       `;
     } else if (d.mode === 'online') {
@@ -443,33 +403,6 @@
     const swJump = document.getElementById('toggle-setup-jumpin');
     if (swJump) swJump.onclick = () => { d.jumpIn = !d.jumpIn; renderSetupBody(); };
 
-    body.querySelectorAll('.pass-name-inp').forEach((inp) => {
-      inp.addEventListener('input', () => {
-        d.passSeats[Number(inp.dataset.seatIdx)].name = inp.value;
-      });
-    });
-    body.querySelectorAll('.pass-type-btn').forEach((btn) => {
-      btn.onclick = () => {
-        const idx = Number(btn.dataset.seatIdx);
-        const seat = d.passSeats[idx];
-        if (!seat.isBot) {
-          seat.isBot = true; seat.botLevel = 'easy';
-          const p = A.getBotPreset(idx - 1, 'easy');
-          seat.avatar = p.id;
-          if (seat.name.startsWith('Người chơi')) seat.name = p.name;
-        } else if (seat.botLevel === 'easy') {
-          seat.botLevel = 'hard';
-          const p = A.getBotPreset(idx - 1, 'hard');
-          seat.avatar = p.id;
-          seat.name = p.name;
-        } else {
-          seat.isBot = false;
-          seat.avatar = `av-0${((idx % 7) + 2)}`;
-          seat.name = `Người chơi ${idx + 1}`;
-        }
-        renderSetupBody();
-      };
-    });
   }
 
   async function confirmSetupAndLaunch() {
@@ -519,14 +452,6 @@
           botLevel: d.botLevel,
         });
       }
-    } else {
-      players = d.passSeats.slice(0, d.playerCount).map((s, idx) => ({
-        id: s.isBot ? `bot-${idx + 1}` : `human-${idx + 1}`,
-        name: String(s.name || `Người chơi ${idx + 1}`).trim().slice(0, 20) || `Người chơi ${idx + 1}`,
-        avatar: window.UnoAvatars.normalizeAvatarId(s.avatar),
-        isBot: !!s.isBot,
-        botLevel: s.botLevel || 'easy',
-      }));
     }
 
     closeModal('modal-setup');
@@ -534,7 +459,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     OFFLINE ENGINE LOOP (Solo AI & Pass & Play)
+     OFFLINE ENGINE LOOP (Solo AI)
      ------------------------------------------------------------------------ */
   function startOfflineMatch(mode, players, settings, resumedState) {
     UI.mode = mode;
@@ -554,21 +479,8 @@
     if (st.settings && st.settings.jumpIn == null) st.settings.jumpIn = true;
     UI.offlineState = st;
 
-    if (mode === 'pass_play') {
-      const firstHuman = UI.offlineState.players[UI.offlineState.currentTurn];
-      UI.passRevealedForId = null;
-      UI.passCurtainForId = firstHuman && !firstHuman.isBot ? firstHuman.id : null;
-    } else {
-      UI.passCurtainForId = null;
-      UI.passRevealedForId = 'human-1';
-    }
-
     persistOfflineIfPlaying();
     switchScreen('game');
-    if (mode === 'pass_play' && UI.passCurtainForId) {
-      const firstHuman = UI.offlineState.players.find((p) => p.id === UI.passCurtainForId);
-      if (firstHuman) showPassCurtain(firstHuman);
-    }
     renderGame();
     processNewEvents(UI.offlineState.events || []);
     maybeScheduleOfflineBot();
@@ -604,17 +516,7 @@
     const st = UI.offlineState;
     if (!st) return null;
 
-    let myIdx = 0;
-    if (UI.mode === 'pass_play') {
-      const cur = st.players[st.currentTurn];
-      if (cur && !cur.isBot) myIdx = st.currentTurn;
-      else {
-        const lastIdx = st.players.findIndex((p) => p.id === UI.passRevealedForId);
-        myIdx = lastIdx >= 0 ? lastIdx : st.players.findIndex((p) => !p.isBot);
-      }
-      if (myIdx < 0) myIdx = 0;
-    }
-
+    const myIdx = 0;
     const me = st.players[myIdx];
     const topDiscard = st.discardPile[st.discardPile.length - 1] || null;
     return {
@@ -705,9 +607,6 @@
           applyOfflineState(res.state, res.events);
         }
       }, delayMs);
-    } else if (UI.mode === 'pass_play' && UI.passRevealedForId !== cur.id) {
-      UI.passCurtainForId = cur.id;
-      showPassCurtain(cur);
     }
   }
 
@@ -742,14 +641,6 @@
       }
     }
 
-    if (!scheduledDouble && UI.mode === 'pass_play' && nextState.phase === 'playing') {
-      const nextP = nextState.players[nextState.currentTurn];
-      if (nextP && !nextP.isBot && nextP.id !== UI.passRevealedForId) {
-        UI.passCurtainForId = nextP.id;
-        showPassCurtain(nextP);
-      }
-    }
-
     renderGame();
     processNewEvents(events || nextState.events || []);
 
@@ -758,15 +649,6 @@
     } else if (!scheduledDouble) {
       maybeScheduleOfflineBot();
     }
-  }
-
-  function showPassCurtain(player) {
-    const meta = window.UnoAvatars.getAvatarMeta(player.avatar);
-    const avEl = document.getElementById('curtain-avatar');
-    avEl.style.background = meta.bg;
-    avEl.innerHTML = window.UnoAvatars.renderAvatarImg(meta.id);
-    document.getElementById('curtain-title').textContent = `Chuyền máy cho ${player.name}`;
-    document.getElementById('pass-curtain').classList.add('is-open');
   }
 
   /* ------------------------------------------------------------------------
@@ -796,7 +678,7 @@
       window.UnoVFX.avatarChatBubble({ playerId, anchor, text, silent: true });
       UI.localChatLog.push({ id: `${Date.now()}`, uid: playerId, name: p.name, avatar: p.avatar, text, at: Date.now() });
       UI.localChatLog = UI.localChatLog.slice(-20);
-      if (UI.chatPanelOpen) renderChatLog();
+      renderChatLog();
     }, 320);
   }
 
@@ -890,16 +772,11 @@
 
     const modeLabel = view.mode === 'online'
       ? `Phòng ${view.roomId}`
-      : view.mode === 'pass_play' ? 'Pass & Play' : 'UNO Solo AI';
+      : 'UNO Solo AI';
     document.getElementById('game-header-title').textContent =
       view.settings.matchType === 'points'
         ? `${modeLabel} · Ván ${view.roundNumber}`
         : modeLabel;
-    const flags = [];
-    if (view.settings.jumpIn !== false) flags.push('⚡ Cướp lượt');
-    if (view.settings.stacking) flags.push('Cộng dồn');
-    document.getElementById('game-header-sub').textContent = flags.join(' · ') || 'UNO Chuẩn';
-
     document.getElementById('game-sync-led').classList.toggle('hidden', !view.isOnline);
 
     const me = view.players[view.myIndex];
@@ -946,15 +823,10 @@
       btn.onclick = () => handleCatchUno(btn.dataset.catchId);
     });
 
-    // 2. Center Oval Table Surface & Direction Orbit
+    // 2. Active colour
     const colorMeta = U.COLOR_META[view.activeColor] || U.COLOR_META.red;
     const oval = document.getElementById('arena-ring');
     oval.style.setProperty('--ring-border', colorMeta.main);
-    oval.style.setProperty('--table-tint', TABLE_TINTS[view.activeColor] || TABLE_TINTS.wild);
-    oval.classList.toggle('is-ccw', view.direction === -1);
-    document.getElementById('active-color-dot').style.background = colorMeta.main;
-    document.getElementById('active-color-text').textContent = `Màu ${colorMeta.name}`;
-    document.getElementById('direction-pill').textContent = view.direction === 1 ? '↻ Thuận chiều' : '↺ Ngược chiều';
 
     // 3. Evaluate Playable Cards & Jump-In Cards
     const dummyState = buildClientValidationState(view);
@@ -966,7 +838,7 @@
           if (window.UnoEngine.canPlayCard(dummyState, view.myIndex, c).ok) {
             myPlayableIds.add(c.id);
           }
-        } else if (view.mode !== 'pass_play') {
+        } else {
           // Jump-In allowed out-of-turn in Solo & Online!
           if (window.UnoEngine.canJumpIn(dummyState, view.myIndex, c).ok) {
             myJumpInIds.add(c.id);
@@ -983,10 +855,9 @@
       { size: 'md', faceDown: true, className: shouldPulseDraw ? 'uno-vfx-beacon' : '' }
     );
     drawSlot.querySelector('.uno-card').onclick = () => handleDrawClick();
-    document.getElementById('draw-count-text').textContent = view.pendingDraw > 0 && isMyTurn
-      ? `Nhận +${view.pendingDraw} lá`
-      : `Rút (${view.drawCount})`;
 
+    drawSlot.querySelector('.uno-card').setAttribute('aria-label', 'Rút bài, còn ' + view.drawCount);
+    oval.setAttribute('aria-label', colorMeta.name + (view.direction === 1 ? ', thuận chiều' : ', ngược chiều'));
     const discardSlot = document.getElementById('discard-pile-slot');
     if (view.topDiscard) {
       discardSlot.innerHTML = U.renderCardHTML(view.topDiscard, {
@@ -994,18 +865,6 @@
         interactive: false,
         chosenColor: view.topDiscard.color === 'wild' ? view.activeColor : null,
       });
-      document.getElementById('discard-name-text').textContent = view.topDiscard.name;
-    }
-
-    const stackEl = document.getElementById('stack-banner');
-    if (view.pendingDraw > 0) {
-      stackEl.classList.remove('hidden');
-      const stackCard = view.pendingDrawType === 'wild4' ? '+4' : '+2';
-      stackEl.textContent = view.settings.stacking
-        ? `🔥 Đang cộng dồn +${view.pendingDraw} (Chồng ${stackCard} hoặc Rút)`
-        : `⚠️ Phạt rút +${view.pendingDraw} lá`;
-    } else {
-      stackEl.classList.add('hidden');
     }
 
     // 5. My Bottom Seat Avatar, Own Card Count & Turn Status
@@ -1015,14 +874,6 @@
     myAvEl.style.background = myAvMeta.bg;
     myAvEl.innerHTML = `${A.renderAvatarImg(myAvMeta.id)}<span class="my-count-pill tabular-nums ${myCount === 1 ? 'is-one' : ''}">${myCount}</span>`;
     myAvEl.classList.toggle('is-my-turn', isMyTurn);
-
-    const countBadge = document.getElementById('my-card-count-badge');
-    if (countBadge) {
-      countBadge.textContent = `${myCount} lá`;
-      countBadge.style.background = myCount === 1 ? '#FFF1F2' : '';
-      countBadge.style.color = myCount === 1 ? '#E11D48' : '';
-      countBadge.style.borderColor = myCount === 1 ? '#FECDD3' : '';
-    }
 
     updateTurnStatusText(view, myJumpInIds.size > 0);
 
@@ -1080,19 +931,12 @@
     }
 
     document.getElementById('sticker-drawer').classList.toggle('hidden', !UI.stickerDrawerOpen);
-    document.getElementById('chat-panel').classList.toggle('hidden', !UI.chatPanelOpen);
-    if (UI.chatPanelOpen) renderChatLog();
+    syncChatPanel();
+    renderChatLog();
 
     // 6. Player Hand Tray (Bigger Cards + Drag-and-Throw + 1-Tap Jump-In!)
     const handTray = document.getElementById('player-hand-tray');
-    const hideHandForCurtain = UI.mode === 'pass_play' && (
-      document.getElementById('pass-curtain').classList.contains('is-open') ||
-      (UI.passCurtainForId && UI.passRevealedForId !== UI.passCurtainForId)
-    );
-    if (hideHandForCurtain) {
-      handTray.innerHTML = '';
-      delete handTray.dataset.layout;
-    } else {
+    {
       const n = view.myHand.length;
       const trayStyle = getComputedStyle(handTray);
       const cardW = parseFloat(trayStyle.getPropertyValue('--hand-width'));
@@ -1200,10 +1044,10 @@
       el.textContent = 'Hết ván!';
     } else if (isMyTurn) {
       el.textContent = view.pendingDraw > 0
-        ? `Chồng / rút +${view.pendingDraw}${timerSuffix}`
+        ? `${view.settings.stacking ? 'Chồng / rút' : 'Rút'} +${view.pendingDraw}${timerSuffix}`
         : `Lượt bạn!${timerSuffix}`;
     } else if (hasJumpIn) {
-      el.textContent = '⚡ Bấm lá sáng Cướp lượt!';
+      el.textContent = '⚡ Cướp lượt';
     } else {
       el.textContent = `Lượt ${cur.name}${cur.afkBot ? ' 🤖' : ''}${timerSuffix}`;
     }
@@ -1596,19 +1440,20 @@
     const text = String(rawText || '').trim().slice(0, 100);
     if (!text) return;
 
-    if (UI.screen === 'lobby' && UI.mode === 'online') {
-      await window.__cloud.sendAction('chat', { text });
+    if (UI.mode === 'online') {
+      try {
+        await window.__cloud.sendAction('chat', { text });
+      } catch (err) {
+        const field = document.getElementById(UI.screen === 'lobby' ? 'lobby-chat-input' : 'chat-input');
+        if (field && !field.value) field.value = text;
+        showToast('Chưa gửi được tin nhắn. Hãy thử lại.');
+      }
       return;
     }
 
     const view = getActiveGameView();
     if (!view) return;
     const me = view.players[view.myIndex];
-
-    if (UI.mode === 'online') {
-      await window.__cloud.sendAction('chat', { text });
-      return;
-    }
 
     const msg = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -1643,19 +1488,33 @@
     el.scrollTop = el.scrollHeight;
   }
 
+  function syncChatPanel() {
+    document.getElementById('chat-panel').classList.toggle('hidden', !UI.chatPanelOpen);
+    document.getElementById('btn-toggle-chat').setAttribute('aria-expanded', String(UI.chatPanelOpen));
+  }
+
   function renderChatLog() {
     const view = getActiveGameView();
     const el = document.getElementById('chat-log-mini');
     if (!el || !view) return;
     const msgs = view.recentChats || [];
-    if (!msgs.length) {
-      el.innerHTML = `<div style="color:var(--muted);font-size:11.5px;">Chưa có tin nhắn.</div>`;
-      return;
+    const latest = msgs.at(-1);
+    const preview = document.getElementById('chat-preview');
+    if (el.dataset.latest !== (latest?.id || 'empty')) {
+      el.dataset.latest = latest?.id || 'empty';
+      el.innerHTML = msgs.map(m =>
+        `<div><b>${esc(m.name)}</b> ${esc(m.text)}</div>`
+      ).join('') || '<div>Chưa có tin nhắn</div>';
+      el.scrollTop = el.scrollHeight;
+      clearTimeout(UI.previewTimer);
+      preview.classList.add('hidden');
+      if (latest && latest.uid !== view.myUid && !UI.chatPanelOpen && !UI.stickerDrawerOpen) {
+        preview.textContent = latest.name + ' · ' + latest.text;
+        preview.classList.remove('hidden');
+        UI.previewTimer = setTimeout(() => preview.classList.add('hidden'), 5200);
+      }
     }
-    el.innerHTML = msgs.slice(-8).map((m) =>
-      `<div><b>${esc(m.name)}:</b> ${esc(m.text)}</div>`
-    ).join('');
-    el.scrollTop = el.scrollHeight;
+    if (UI.chatPanelOpen || UI.stickerDrawerOpen) preview.classList.add('hidden');
   }
 
   /* ------------------------------------------------------------------------
@@ -1683,7 +1542,7 @@
       });
     }
 
-    if (iWon || view.mode === 'pass_play') {
+    if (iWon) {
       window.UnoVFX.victory({ winnerName: sum.winnerName, center: '#game-arena' });
     } else {
       window.UnoVFX.sfx.unoShout();
@@ -1871,6 +1730,7 @@
   }
 
   function handleOnlineUpdate(data) {
+    const oldData = UI.onlineData;
     UI.onlineData = data;
     UI.mode = 'online';
     const pub = data.publicState;
@@ -1881,7 +1741,8 @@
       if (UI.screen !== 'lobby') switchScreen('lobby');
       renderOnlineLobby();
     } else {
-      if (UI.screen !== 'game') {
+      const entering = UI.screen !== 'game';
+      if (entering) {
         UI.resultShownKey = null;
         switchScreen('game');
       }
@@ -1889,8 +1750,15 @@
         closeModal('modal-result');
         UI.resultShownKey = null;
       }
-      renderGame();
-      processNewEvents(pub.lastEvents || []);
+      const stateKey = snapshot => {
+        const { recentChats, lastChat, lastEmote, ...game } = snapshot.publicState;
+        return JSON.stringify([game, snapshot.myHand.map(c => c.id), snapshot.isHost]);
+      };
+      if (entering || !oldData?.publicState || oldData.roomId !== data.roomId ||
+          stateKey(oldData) !== stateKey(data)) {
+        renderGame();
+        processNewEvents(pub.lastEvents || []);
+      }
     }
 
     // Trigger remote comic sticker emotion on sender's avatar (works in BOTH Lobby & Game!)
@@ -1907,16 +1775,20 @@
       }
     }
 
-    // Trigger remote below-avatar chat bubble (works in BOTH Lobby & Game!)
-    if (pub.lastChat && pub.lastChat.id && pub.lastChat.id !== UI.seenChatId) {
-      UI.seenChatId = pub.lastChat.id;
-      window.UnoVFX.avatarChatBubble({
-        playerId: pub.lastChat.uid,
-        anchor: getSeatAnchor(pub.lastChat.uid),
-        text: pub.lastChat.text,
-      });
+    // One frame can include messages from several players.
+    const chats = pub.recentChats || [];
+    const previous = oldData?.roomId === data.roomId ? oldData.publicState?.recentChats || [] : [];
+    const known = new Set(previous.map(m => m.id));
+    const incoming = chats.filter(m => !known.has(m.id));
+    if (incoming.length) {
       if (UI.screen === 'lobby') renderLobbyChatLog();
-      if (UI.chatPanelOpen) renderChatLog();
+      else renderChatLog();
+      for (const msg of incoming) {
+        if (oldData?.roomId !== data.roomId) continue;
+        window.UnoVFX.avatarChatBubble({
+          playerId: msg.uid, anchor: getSeatAnchor(msg.uid), text: msg.text,
+        });
+      }
     }
   }
 
@@ -2047,7 +1919,7 @@
 
     document.getElementById('btn-resume-offline').onclick = () => {
       const saved = window.UnoStorage.get().savedOfflineGame;
-      if (saved) startOfflineMatch(saved.mode, null, null, saved);
+      if (saved?.mode === 'solo') startOfflineMatch(saved.mode, null, null, saved);
     };
     document.getElementById('btn-discard-offline').onclick = () => {
       window.UnoStorage.saveOfflineGame(null);
@@ -2164,13 +2036,7 @@
         },
         onFinal: (txt) => {
           if (inputEl) inputEl.value = '';
-          if (target === 'game' && UI.chatPanelOpen) {
-            UI.chatPanelOpen = false;
-            document.getElementById('chat-panel').classList.add('hidden');
-            requestAnimationFrame(() => handleSendChat(txt));
-          } else {
-            handleSendChat(txt);
-          }
+          handleSendChat(txt);
         },
         onError: (msg) => showToast(msg),
       });
@@ -2236,9 +2102,12 @@
     });
     document.getElementById('btn-toggle-stickers').onclick = () => {
       UI.stickerDrawerOpen = !UI.stickerDrawerOpen;
-      if (UI.stickerDrawerOpen) UI.chatPanelOpen = false;
+      if (UI.stickerDrawerOpen) {
+        UI.chatPanelOpen = false;
+        document.getElementById('chat-preview').classList.add('hidden');
+      }
       document.getElementById('sticker-drawer').classList.toggle('hidden', !UI.stickerDrawerOpen);
-      document.getElementById('chat-panel').classList.toggle('hidden', !UI.chatPanelOpen);
+      syncChatPanel();
     };
 
     // Populate Quick Chat Chips & Chat Form
@@ -2249,18 +2118,23 @@
     qRow.querySelectorAll('[data-quick-chat]').forEach((b) => {
       b.onclick = () => {
         const text = b.dataset.quickChat;
-        UI.chatPanelOpen = false;
-        document.getElementById('chat-panel').classList.add('hidden');
         requestAnimationFrame(() => handleSendChat(text));
       };
     });
+    document.getElementById('chat-preview').onclick = () => document.getElementById('btn-toggle-chat').click();
     document.getElementById('btn-toggle-chat').onclick = () => {
       UI.chatPanelOpen = !UI.chatPanelOpen;
+      document.querySelectorAll('.avatar-chat-bubble').forEach(el => el.remove());
       if (UI.chatPanelOpen) UI.stickerDrawerOpen = false;
       document.getElementById('sticker-drawer').classList.toggle('hidden', !UI.stickerDrawerOpen);
-      document.getElementById('chat-panel').classList.toggle('hidden', !UI.chatPanelOpen);
+      syncChatPanel();
+      if (!UI.chatPanelOpen && window.matchMedia('(max-height: 780px) and (orientation: portrait)').matches) {
+        renderGame();
+      }
       if (UI.chatPanelOpen) {
         renderChatLog();
+        const log = document.getElementById('chat-log-mini');
+        log.scrollTop = log.scrollHeight;
         document.getElementById('chat-input').focus({ preventScroll: true });
       }
     };
@@ -2270,8 +2144,6 @@
       const txt = inp.value.trim();
       if (!txt) return;
       inp.value = '';
-      UI.chatPanelOpen = false;
-      document.getElementById('chat-panel').classList.add('hidden');
       requestAnimationFrame(() => handleSendChat(txt));
     });
 
@@ -2305,12 +2177,6 @@
       };
     });
 
-    // Pass & Play Privacy Curtain Unlock
-    document.getElementById('btn-curtain-ready').onclick = () => {
-      UI.passRevealedForId = UI.passCurtainForId;
-      document.getElementById('pass-curtain').classList.remove('is-open');
-      renderGame();
-    };
   }
 
   window.__app = {
