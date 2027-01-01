@@ -156,11 +156,12 @@ function emitUpdate() {
     updateFrame = null;
     if (!lastRoomDoc) return;
     const prev = renderedRoom;
+    const handKey = JSON.stringify(myPrivateHand.map(card => card.id));
     if (prev && prev.publicStateJson === lastRoomDoc.publicStateJson &&
         prev.hostUid === lastRoomDoc.hostUid && prev.maxPlayers === lastRoomDoc.maxPlayers &&
-        prev.status === lastRoomDoc.status && renderedHand === myPrivateHand) return;
+        prev.status === lastRoomDoc.status && renderedHand === handKey) return;
     renderedRoom = lastRoomDoc;
-    renderedHand = myPrivateHand;
+    renderedHand = handKey;
     publishRoom();
   });
 }
@@ -713,13 +714,28 @@ function startWatchdogs(roomId) {
     if (!lastRoomDoc || !currentUid || lastRoomDoc.hostUid !== currentUid) return;
     if (navigator.onLine === false || Date.now() - lastRoomDoc.hostHeartbeatAt < 4500) return;
     try {
-      const now = safeNow(lastRoomDoc.updatedAt);
-      await updateDoc(doc(db, 'uno_rooms', roomId), {
-        hostHeartbeatAt: Math.max(now, Number(lastRoomDoc.hostHeartbeatAt) || 0),
-        updatedAt: now,
-        version: (Number(lastRoomDoc.version) || 1) + 1,
-        lastActorUid: currentUid,
-      });
+      const ref = doc(db, 'uno_rooms', roomId);
+      const heartbeat = room => {
+        const now = safeNow(room.updatedAt);
+        return {
+          hostHeartbeatAt: Math.max(now, Number(room.hostHeartbeatAt) || 0),
+          updatedAt: now,
+          version: (Number(room.version) || 1) + 1,
+          lastActorUid: currentUid,
+        };
+      };
+      if (lastRoomDoc.status === 'lobby') {
+        // Joining guests also change the room version. Retry against the latest lobby.
+        await runTransaction(db, async tx => {
+          const snap = await tx.get(ref);
+          if (!snap.exists() || activeRoomId !== roomId) return;
+          const room = snap.data();
+          if (room.hostUid !== currentUid || room.status !== 'lobby') return;
+          if (Date.now() - room.hostHeartbeatAt >= 4500) tx.update(ref, heartbeat(room));
+        });
+      } else {
+        await updateDoc(ref, heartbeat(lastRoomDoc));
+      }
     } catch (_) {}
   }, 5500);
 
@@ -743,7 +759,7 @@ function startWatchdogs(roomId) {
         const snap = await tx.get(roomRef);
         if (!snap.exists()) return;
         const data = snap.data();
-        if (data.hostUid === currentUid) return;
+        if (data.hostUid === currentUid || Date.now() - data.hostHeartbeatAt < 15500) return;
         if (!data.participantUids.includes(currentUid)) return;
         const now = safeNow(data.updatedAt);
         tx.update(roomRef, {

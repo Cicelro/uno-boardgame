@@ -1,9 +1,9 @@
 /* ==========================================================================
-   UNO PWA SERVICE WORKER — Cache Version v6
+   UNO PWA SERVICE WORKER — Cache Version v6.1
    Synchronized with ?v=6 in index.html & manifest.webmanifest
    ========================================================================== */
 
-const CACHE_NAME = 'uno-pwa-v6';
+const CACHE_NAME = 'uno-pwa-v6.1';
 
 const APP_SHELL = [
   './',
@@ -50,7 +50,7 @@ const APP_SHELL = [
   './uno-engine.js?v=6',
   './app-qr.js?v=6',
   './app-ui.js?v=6',
-  './app-cloud.js?v=6',
+  './app-cloud.js?v=6.1',
   './manifest.webmanifest?v=6',
   './icon-192.svg?v=6',
   './icon-512.svg?v=6',
