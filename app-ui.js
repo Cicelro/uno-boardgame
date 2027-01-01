@@ -202,7 +202,7 @@
     window.UnoVFX.setConfig({
       soundEnabled: prof.soundEnabled,
       intensity: prof.vfxIntensity,
-      shakeTargetSelector: '#game-arena',
+      shakeTargetSelector: null,
     });
     const icon = renderIcon(prof.soundEnabled ? 'vol-on' : 'vol-off', 19);
     const sound = document.getElementById('btn-game-sound');
@@ -845,12 +845,14 @@
     // 4. Center Draw & Discard Piles
     const shouldPulseDraw = isMyTurn && !view.pendingFirstWild && !view.drawnCardPrompt && myPlayableIds.size === 0;
     const drawSlot = document.getElementById('draw-pile-slot');
-    drawSlot.innerHTML = U.renderCardHTML(
-      { id: 'draw-pile', color: 'wild', value: 'back', name: 'Xấp rút bài' },
-      { size: 'md', faceDown: true, className: shouldPulseDraw ? 'uno-vfx-beacon' : '' }
-    );
-    drawSlot.querySelector('.uno-card').onclick = () => handleDrawClick();
-
+    if (!drawSlot.firstElementChild) {
+      drawSlot.innerHTML = U.renderCardHTML(
+        { id: 'draw-pile', color: 'wild', value: 'back', name: 'Xấp rút bài' },
+        { size: 'md', faceDown: true }
+      );
+      drawSlot.firstElementChild.onclick = handleDrawClick;
+    }
+    drawSlot.firstElementChild.classList.toggle('uno-vfx-beacon', shouldPulseDraw);
     drawSlot.querySelector('.uno-card').setAttribute('aria-label', 'Rút bài, còn ' + view.drawCount);
     oval.setAttribute('aria-label', colorMeta.name + (view.direction === 1 ? ', thuận chiều' : ', ngược chiều'));
     if (flight && view.topDiscard?.id !== flight.id && view.topDiscard?.id !== flight.previous) {
@@ -932,24 +934,7 @@
 
     // 6. Player Hand Tray (Bigger Cards + Drag-and-Throw + 1-Tap Jump-In!)
     const handTray = document.getElementById('player-hand-tray');
-    const oldX = new Map();
-    if (flight && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      for (const b of handTray.children) oldX.set(b.dataset.cardId, b.getBoundingClientRect().left);
-    }
     {
-      const n = view.myHand.length;
-      const trayStyle = getComputedStyle(handTray);
-      const cardW = parseFloat(trayStyle.getPropertyValue('--hand-width'));
-      const availW = handTray.clientWidth - parseFloat(trayStyle.paddingLeft) - parseFloat(trayStyle.paddingRight);
-      let overlapPx = isDesktop ? -12 : -10;
-      if (n > 1) {
-        const needed = Math.floor((availW - cardW) / (n - 1) - cardW);
-        const minOverlap = isDesktop ? -62 : -58;
-        const maxOverlap = isDesktop ? -10 : -8;
-        overlapPx = Math.max(minOverlap, Math.min(maxOverlap, needed));
-      }
-      handTray.style.setProperty('--uno-hand-overlap', `${overlapPx}px`);
-
       // Count colored identical pairs in hand to badge ⚡ ĐÔI ×2 on playable pairs!
       const pairCounts = new Map();
       if (view.settings.jumpIn !== false) {
@@ -961,52 +946,48 @@
         }
       }
 
-      // Preserve pointer capture and scroll when only other seats or chat change.
-      const layout = JSON.stringify([view.myHand.map(c => c.id), isMyTurn,
-        [...myPlayableIds], [...myJumpInIds], view.settings.jumpIn, view.settings.stacking]);
-      if (layout !== handTray.dataset.layout) {
-        handTray.dataset.layout = layout;
-        handTray.innerHTML = view.myHand.map((card) => {
-          const lockedLast = view.myHand.length === 1 && card.value === 'wild4';
-          const isJumpIn = myJumpInIds.has(card.id);
-          const playable = isMyTurn && myPlayableIds.has(card.id);
-          const pairAuto = (playable || isJumpIn) && (pairCounts.get(`${card.color}:${card.value}`) || 0) >= 2;
-          return U.renderCardHTML(card, {
-            size: 'md',
-            playable,
-            jumpIn: isJumpIn,
-            pairAuto,
-            dimmed: (isMyTurn && !playable && !lockedLast) || (!isMyTurn && !isJumpIn && myJumpInIds.size > 0),
-            lockedLast,
-            selected: UI.selectedCardId === card.id,
-          });
-        }).join('');
-
-        handTray.querySelectorAll('.uno-card').forEach((btn) => {
-          const card = view.myHand.find((c) => c.id === btn.dataset.cardId);
-          if (!card) return;
-          const isJumpIn = myJumpInIds.has(card.id);
-          const isPlayable = isMyTurn && myPlayableIds.has(card.id);
-          const isLockedLast4 = view.myHand.length === 1 && card.value === 'wild4';
-          bindCardDragAndTap(btn, card, isMyTurn, isPlayable, isJumpIn, isLockedLast4);
-        });
-
+      // Retain each physical card and its listeners, including during split snapshots.
+      const keep = new Set(view.myHand.map(c => c.id));
+      const existing = new Map();
+      for (const btn of [...handTray.children]) {
+        if (keep.has(btn.dataset.cardId)) existing.set(btn.dataset.cardId, btn);
+        else btn.remove();
       }
-
-      handTray.querySelectorAll('.uno-card').forEach(btn => {
-        btn.classList.toggle('is-selected', btn.dataset.cardId === UI.selectedCardId);
-        btn.classList.toggle('pending-throw', flight?.id === btn.dataset.cardId);
-        const x = oldX.get(btn.dataset.cardId);
-        if (x == null) return;
-        const dx = x - btn.getBoundingClientRect().left;
-        if (Math.abs(dx) > 1) btn.animate([{ translate: dx + 'px' }, { translate: '0px' }],
-          { duration: 185, easing: 'ease-out' });
+      view.myHand.forEach((card, index) => {
+        const lockedLast = view.myHand.length === 1 && card.value === 'wild4';
+        const jump = myJumpInIds.has(card.id);
+        const playable = isMyTurn && myPlayableIds.has(card.id);
+        const pair = (playable || jump) && pairCounts.get(card.color + ':' + card.value) >= 2;
+        const dimmed = isMyTurn ? !playable && !lockedLast : !jump && myJumpInIds.size > 0;
+        let btn = existing.get(card.id);
+        if (!btn) {
+          const tpl = document.createElement('template');
+          tpl.innerHTML = U.renderCardHTML(card, { size: 'md' });
+          btn = tpl.content.firstElementChild;
+          bindCardDragAndTap(btn, card);
+        }
+        if (handTray.children[index] !== btn) handTray.insertBefore(btn, handTray.children[index] || null);
+        btn.moveState = { isMyTurn, isPlayable: playable, isJumpIn: jump, isLockedLast4: lockedLast };
+        btn.classList.toggle('is-playable', playable);
+        btn.classList.toggle('is-jumpin', jump);
+        btn.classList.toggle('is-pair-auto', !!pair);
+        btn.classList.toggle('is-locked-last', lockedLast);
+        btn.classList.toggle('is-dimmed', dimmed);
+        btn.classList.toggle('is-selected', UI.selectedCardId === card.id);
+        btn.classList.toggle('pending-throw', flight?.id === card.id);
+        const badge = lockedLast ? 'lock' : jump ? 'jumpin' : pair ? 'pair' : '';
+        if ((btn.dataset.badge || '') !== badge) {
+          btn.dataset.badge = badge;
+          btn.querySelector('span')?.remove();
+          if (badge) {
+            const pill = document.createElement('span');
+            pill.className = 'uno-card-' + badge + '-pill';
+            pill.textContent = lockedLast ? 'Cấm đánh cuối' : jump ? '⚡ CƯỚP LƯỢT' : '⚡ ĐÔI ×2';
+            btn.appendChild(pill);
+          }
+        }
       });
-      // Eliminate horizontal scroll interference on mobile when cards fit on screen!
-      handTray.classList.remove('is-no-scroll');
-      if (handTray.scrollWidth <= handTray.clientWidth + 4) {
-        handTray.classList.add('is-no-scroll');
-      }
+      fitHand(handTray);
     }
 
     if (isMyTurn && view.pendingFirstWild && !UI.openModals.has('modal-wild')) {
@@ -1083,13 +1064,45 @@
      ------------------------------------------------------------------------ */
   let lastTouchEndAt = 0;
 
+  function fitHand(tray) {
+    const n = tray.querySelectorAll('.uno-card:not(.pending-throw)').length;
+    const style = getComputedStyle(tray);
+    const w = parseFloat(style.getPropertyValue('--hand-width'));
+    const available = tray.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const desktop = window.innerWidth >= 640;
+    const gap = n < 2 ? 0 : Math.max(desktop ? -62 : -58,
+      Math.min(desktop ? -10 : -8, Math.floor((available - w) / (n - 1) - w)));
+    tray.style.setProperty('--uno-hand-overlap', gap + 'px');
+    tray.classList.toggle('is-no-scroll', w * n + gap * (n - 1) <= available + 4);
+  }
+
+  // Move neighbours at release, independently of the host acknowledgement.
+  function closeGap(source) {
+    const tray = source.parentElement;
+    const siblings = [...tray.children].filter(el => el !== source);
+    const old = siblings.map(el => el.getBoundingClientRect().left);
+    source.classList.add('pending-throw');
+    fitHand(tray);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const shifts = siblings.map((el, i) => old[i] - el.getBoundingClientRect().left);
+    siblings.forEach((el, i) => {
+      if (Math.abs(shifts[i]) > 1) el.animate(
+        [{ translate: shifts[i] + 'px' }, { translate: '0px' }],
+        { duration: 210, easing: 'cubic-bezier(.22,.65,.32,1)' });
+    });
+  }
+
   // Keep the very same dragged node until both the flight and the move finish.
   let flight = null;
   function cancelThrow() {
     if (!flight) return;
     clearTimeout(flight.timeout);
     flight.ghost.remove();
-    document.querySelectorAll('.pending-throw').forEach(el => el.classList.remove('pending-throw'));
+    const source = document.querySelector('.pending-throw');
+    if (source && !flight.confirmed) {
+      source.classList.remove('pending-throw');
+      fitHand(source.parentElement);
+    }
     flight = null;
   }
 
@@ -1098,6 +1111,7 @@
     const slot = document.getElementById('discard-pile-slot');
     const key = view.topDiscard.id + '/' + view.activeColor;
     if (slot.dataset.face === key) return;
+    slot.previousFace = slot.firstElementChild;
     slot.innerHTML = window.UnoCards.renderCardHTML(view.topDiscard, {
       size: 'md', interactive: false,
       chosenColor: view.topDiscard.color === 'wild' ? view.activeColor : null,
@@ -1112,13 +1126,13 @@
     const dy = target.top + (target.height - rect.height) / 2;
     const transform = `translate3d(${dx}px,${dy}px,0) scale(${target.width / rect.width}) rotate(0deg)`;
     const f = flight = { ghost, id: card.id, previous: getActiveGameView().topDiscard?.id, landed: false, confirmed: false };
-    btn.classList.add('pending-throw');
+    closeGap(btn);
     ghost.style.zIndex = '79';
     const anim = ghost.animate([
-      { transform: ghost.style.transform, filter: 'drop-shadow(0 12px 12px #18304b33)' },
-      { transform, filter: 'drop-shadow(0 2px 4px #18304b1f)' },
+      { transform: ghost.style.transform },
+      { transform },
     ], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 215,
-         easing: 'cubic-bezier(.16,.76,.28,1)', fill: 'forwards' });
+         easing: 'cubic-bezier(.24,.56,.32,1)', fill: 'forwards' });
     anim.onfinish = () => {
       if (flight !== f) return;
       f.landed = true;
@@ -1150,17 +1164,51 @@
       }
       return;
     }
-    window.UnoVFX.playCard({
-      from: getSeatAnchor(ev.playerId), to: discardEl,
-      color: ev.activeColor || ev.card.color,
-      svgHTML: window.UnoCards.renderCardSVG(ev.card),
-    });
+    // Animate the final node itself. A newer snapshot can replace it safely.
+    const face = discardEl.firstElementChild;
+    if (face?.dataset.cardId !== ev.card.id) return;
+    window.UnoVFX.sfx.cardPlay();
+    const anchor = getSeatAnchor(ev.playerId);
+    if (!anchor || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const from = anchor.getBoundingClientRect();
+    const to = face.getBoundingClientRect();
+    if (!to.width || !from.width) return;
+    const previous = discardEl.previousFace;
+    if (previous) {
+      previous.getAnimations().forEach(a => a.cancel());
+      previous.setAttribute('aria-hidden', 'true');
+      previous.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
+      discardEl.style.position = 'relative';
+      discardEl.append(previous);
+    }
+    face.style.zIndex = '1';
+    face.style.transformOrigin = 'center';
+    const dx = from.left - to.left + (from.width - to.width) / 2;
+    const dy = from.top - to.top + (from.height - to.height) / 2;
+    const anim = face.animate([
+      { transform: `translate3d(${dx}px,${dy}px,0) scale(.55)` },
+      { transform: 'translate3d(0,0,0) scale(1)' },
+    ], { duration: 235, easing: 'cubic-bezier(.24,.56,.32,1)' });
+    anim.onfinish = anim.oncancel = () => previous?.remove();
   }
 
-  function bindCardDragAndTap(btn, card, isMyTurn, isPlayable, isJumpIn, isLockedLast4) {
-    const canActOnCard = isPlayable || isJumpIn;
+  function throwFromHand(btn, card) {
+    const rect = btn.getBoundingClientRect();
+    const ghost = document.createElement('div');
+    ghost.className = 'uno-drag-ghost';
+    ghost.style.width = rect.width + 'px';
+    ghost.style.height = rect.height + 'px';
+    ghost.style.transform = `translate3d(${rect.left}px,${rect.top}px,0) scale(1) rotate(0deg)`;
+    ghost.append(btn.querySelector('svg').cloneNode(true));
+    document.body.append(ghost);
+    landThrow(ghost, btn, card, rect);
+  }
+
+  function bindCardDragAndTap(btn, card) {
+    const canActOnCard = () => btn.moveState.isPlayable || btn.moveState.isJumpIn;
 
     const createDragSession = (startX, startY, isTouch) => {
+      const { isMyTurn, isPlayable, isJumpIn, isLockedLast4 } = btn.moveState;
       const handTray = document.getElementById('player-hand-tray');
       const oval = document.getElementById('arena-ring');
       const dropHint = document.getElementById('drop-hint-badge');
@@ -1190,7 +1238,7 @@
         ghost.className = 'uno-drag-ghost';
         ghost.style.width = `${rect.width}px`;
         ghost.style.height = `${rect.height}px`;
-        ghost.innerHTML = window.UnoCards.renderCardSVG(card);
+        ghost.appendChild(btn.querySelector('svg').cloneNode(true));
         document.body.appendChild(ghost);
         oval.classList.add(isJumpIn ? 'is-drop-jumpin' : 'is-drop-active');
         if (dropHint) {
@@ -1236,7 +1284,7 @@
 
         if (mode === 'dragging') {
           if (ev && ev.cancelable) ev.preventDefault();
-          const tilt = Math.max(-18, Math.min(18, vx * 16));
+          const tilt = Math.max(-7, Math.min(7, vx * 5));
           updateGhost(curX, curY, tilt);
         }
         return 'continue';
@@ -1257,7 +1305,7 @@
         btn.dataset.justDragged = '1';
         setTimeout(() => { delete btn.dataset.justDragged; }, 120);
 
-        if (!droppedOnTable || !btn.isConnected || flight) { cleanup(); return; }
+        if (!droppedOnTable || !btn.isConnected || flight || !canActOnCard() || isJumpIn !== btn.moveState.isJumpIn) { cleanup(); return; }
         if (ghost) {
           landThrow(ghost, btn, card, rect);
           ghost = null;
@@ -1272,7 +1320,7 @@
 
     // 1. NATIVE TOUCH HANDLERS (guarantees passive:false preventDefault works on iOS Safari!)
     btn.addEventListener('touchstart', (e) => {
-      if (flight || UI.dragActive || !canActOnCard || e.touches.length !== 1) return;
+      if (flight || UI.dragActive || !canActOnCard() || e.touches.length !== 1) return;
       const t = e.touches[0];
       const touchId = t.identifier;
       const sess = createDragSession(t.clientX, t.clientY, true);
@@ -1309,7 +1357,7 @@
 
     // 2. DESKTOP MOUSE HANDLERS (skipped right after touch to prevent synthetic double-fire)
     btn.addEventListener('mousedown', (e) => {
-      if (flight || UI.dragActive || e.button !== 0 || !canActOnCard) return;
+      if (flight || UI.dragActive || e.button !== 0 || !canActOnCard()) return;
       if (performance.now() - lastTouchEndAt < 600) return;
       const sess = createDragSession(e.clientX, e.clientY, false);
 
@@ -1334,8 +1382,10 @@
     btn.onclick = () => {
       if (flight || btn.dataset.justDragged === '1') return;
 
+      const { isMyTurn, isPlayable, isJumpIn, isLockedLast4 } = btn.moveState;
       // 1-TAP INSTANT JUMP-IN
       if (isJumpIn) {
+        throwFromHand(btn, card);
         commitJumpIn(card.id);
         return;
       }
@@ -1363,6 +1413,7 @@
       }
 
       if (UI.selectedCardId === card.id) {
+        throwFromHand(btn, card);
         attemptPlayCard(card, btn, isMyTurn, isPlayable, isLockedLast4);
       } else {
         UI.selectedCardId = card.id;
