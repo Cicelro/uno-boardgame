@@ -1,18 +1,17 @@
 /* ==========================================================================
-   UNO PWA SERVICE WORKER — Cache Version v5
-   Synchronized with ?v=5 in index.html & manifest.webmanifest
+   UNO PWA SERVICE WORKER — Cache Version v6
+   Synchronized with ?v=6 in index.html & manifest.webmanifest
    ========================================================================== */
 
-const CACHE_NAME = 'uno-pwa-v5';
+const CACHE_NAME = 'uno-pwa-v6';
 
 const APP_SHELL = [
   './',
   './index.html',
   './cards.html',
   './vfx.html',
-  './sky.css?v=5',
+  './sky.css?v=6',
   './assets/sky/nunito.woff2',
-  './assets/sky/night.webp',
   './assets/sky/glints.svg',
   './assets/sky/solo.webp',
   './assets/sky/pass.webp',
@@ -41,20 +40,20 @@ const APP_SHELL = [
   './assets/stickers/stk-qua-de.webp',
   './assets/stickers/stk-trong-tai-duyet.webp',
   './assets/stickers/stk-tu-gi-kho-the.webp',
-  './uno-cards.css?v=5',
-  './uno-vfx.css?v=5',
-  './uno-avatars.js?v=5',
-  './uno-cards.js?v=5',
-  './uno-vfx.js?v=5',
-  './uno-voice.js?v=5',
-  './uno-storage.js?v=5',
-  './uno-engine.js?v=5',
-  './app-qr.js?v=5',
-  './app-ui.js?v=5',
-  './app-cloud.js?v=5',
-  './manifest.webmanifest?v=5',
-  './icon-192.svg?v=5',
-  './icon-512.svg?v=5',
+  './uno-cards.css?v=6',
+  './uno-vfx.css?v=6',
+  './uno-avatars.js?v=6',
+  './uno-cards.js?v=6',
+  './uno-vfx.js?v=6',
+  './uno-voice.js?v=6',
+  './uno-storage.js?v=6',
+  './uno-engine.js?v=6',
+  './app-qr.js?v=6',
+  './app-ui.js?v=6',
+  './app-cloud.js?v=6',
+  './manifest.webmanifest?v=6',
+  './icon-192.svg?v=6',
+  './icon-512.svg?v=6',
 ];
 
 self.addEventListener('install', (event) => {

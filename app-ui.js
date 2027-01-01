@@ -215,19 +215,13 @@
       shakeTargetSelector: '#game-arena',
     });
     const icon = renderIcon(prof.soundEnabled ? 'vol-on' : 'vol-off', 19);
-    const hb = document.getElementById('btn-home-sound');
-    const gb = document.getElementById('btn-game-sound');
-    for (const btn of [hb, gb]) {
-      if (!btn) continue;
-      btn.innerHTML = icon;
-      btn.title = prof.soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh';
-      btn.setAttribute('aria-pressed', String(prof.soundEnabled));
-    }
-    const vfxBtn = document.getElementById('btn-game-vfx');
-    if (vfxBtn) {
-      vfxBtn.style.opacity = prof.vfxIntensity === 'full' ? '1' : '0.55';
-      vfxBtn.title = prof.vfxIntensity === 'full' ? 'VFX: Đầy đủ' : 'VFX: Nhẹ nhàng';
-    }
+    const sound = document.getElementById('btn-game-sound');
+    sound.innerHTML = icon + ' Âm thanh · ' + (prof.soundEnabled ? 'Bật' : 'Tắt');
+    sound.setAttribute('aria-pressed', String(prof.soundEnabled));
+    const full = prof.vfxIntensity === 'full';
+    const vfx = document.getElementById('btn-game-vfx');
+    vfx.innerHTML = renderIcon('spark', 19) + ' Hiệu ứng · ' + (full ? 'Đầy đủ' : 'Nhẹ');
+    vfx.setAttribute('aria-pressed', String(full));
   }
 
   function switchScreen(name) {
@@ -397,6 +391,8 @@
       </div>
 
       ${modeSpecificHTML}
+      <details class="extra-rules" ${d.rulesOpen ? 'open' : ''}>
+        <summary>Luật và thể thức</summary>
 
       <div class="toggle-row">
         <div style="font-size:13.5px;font-weight:800;">⚡ Cướp lượt &amp; Tự xả đôi</div>
@@ -420,7 +416,10 @@
       <div class="rule-item" style="background:#FFFBEB;border-color:#FDE68A;padding:8px 12px;">
         <strong>🔒 Luật mặc định: Cấm đánh +4 làm lá cuối</strong>
       </div>
+      </details>
     `;
+    const rules = body.querySelector('.extra-rules');
+    rules.ontoggle = () => { d.rulesOpen = rules.open; };
 
     body.querySelectorAll('[data-set-count]').forEach((b) => {
       b.onclick = () => { d.playerCount = Number(b.dataset.setCount); renderSetupBody(); };
@@ -1092,6 +1091,7 @@
     );
     if (hideHandForCurtain) {
       handTray.innerHTML = '';
+      delete handTray.dataset.layout;
     } else {
       const n = view.myHand.length;
       const trayStyle = getComputedStyle(handTray);
@@ -1117,33 +1117,43 @@
         }
       }
 
-      handTray.innerHTML = view.myHand.map((card) => {
-        const lockedLast = view.myHand.length === 1 && card.value === 'wild4';
-        const isJumpIn = myJumpInIds.has(card.id);
-        const playable = isMyTurn && myPlayableIds.has(card.id);
-        const pairAuto = (playable || isJumpIn) && (pairCounts.get(`${card.color}:${card.value}`) || 0) >= 2;
-        return U.renderCardHTML(card, {
-          size: 'md',
-          playable,
-          jumpIn: isJumpIn,
-          pairAuto,
-          dimmed: (isMyTurn && !playable && !lockedLast) || (!isMyTurn && !isJumpIn && myJumpInIds.size > 0),
-          lockedLast,
-          selected: UI.selectedCardId === card.id,
+      // Preserve pointer capture and scroll when only other seats or chat change.
+      const layout = JSON.stringify([view.myHand.map(c => c.id), isMyTurn,
+        [...myPlayableIds], [...myJumpInIds], view.settings.jumpIn, view.settings.stacking]);
+      if (layout !== handTray.dataset.layout) {
+        handTray.dataset.layout = layout;
+        handTray.innerHTML = view.myHand.map((card) => {
+          const lockedLast = view.myHand.length === 1 && card.value === 'wild4';
+          const isJumpIn = myJumpInIds.has(card.id);
+          const playable = isMyTurn && myPlayableIds.has(card.id);
+          const pairAuto = (playable || isJumpIn) && (pairCounts.get(`${card.color}:${card.value}`) || 0) >= 2;
+          return U.renderCardHTML(card, {
+            size: 'md',
+            playable,
+            jumpIn: isJumpIn,
+            pairAuto,
+            dimmed: (isMyTurn && !playable && !lockedLast) || (!isMyTurn && !isJumpIn && myJumpInIds.size > 0),
+            lockedLast,
+            selected: UI.selectedCardId === card.id,
+          });
+        }).join('');
+
+        handTray.querySelectorAll('.uno-card').forEach((btn) => {
+          const card = view.myHand.find((c) => c.id === btn.dataset.cardId);
+          if (!card) return;
+          const isJumpIn = myJumpInIds.has(card.id);
+          const isPlayable = isMyTurn && myPlayableIds.has(card.id);
+          const isLockedLast4 = view.myHand.length === 1 && card.value === 'wild4';
+          bindCardDragAndTap(btn, card, isMyTurn, isPlayable, isJumpIn, isLockedLast4);
         });
-      }).join('');
 
-      handTray.querySelectorAll('.uno-card').forEach((btn) => {
-        const card = view.myHand.find((c) => c.id === btn.dataset.cardId);
-        if (!card) return;
-        const isJumpIn = myJumpInIds.has(card.id);
-        const isPlayable = isMyTurn && myPlayableIds.has(card.id);
-        const isLockedLast4 = view.myHand.length === 1 && card.value === 'wild4';
-        bindCardDragAndTap(btn, card, isMyTurn, isPlayable, isJumpIn, isLockedLast4);
+      }
+
+      handTray.querySelectorAll('.uno-card').forEach(btn => {
+        btn.classList.toggle('is-selected', btn.dataset.cardId === UI.selectedCardId);
       });
-
       // Eliminate horizontal scroll interference on mobile when cards fit on screen!
-      handTray.classList.remove('is-no-scroll', 'is-dragging-lock');
+      handTray.classList.remove('is-no-scroll');
       if (handTray.scrollWidth <= handTray.clientWidth + 4) {
         handTray.classList.add('is-no-scroll');
       }
@@ -1432,7 +1442,8 @@
         attemptPlayCard(card, btn, isMyTurn, isPlayable, isLockedLast4);
       } else {
         UI.selectedCardId = card.id;
-        renderGame();
+        btn.parentElement.querySelector('.is-selected')?.classList.remove('is-selected');
+        btn.classList.add('is-selected');
       }
     };
   }
@@ -2003,9 +2014,14 @@
       const cur = window.UnoStorage.get().profile.soundEnabled;
       window.UnoStorage.updateProfile({ soundEnabled: !cur });
       syncAudioVfxButtons();
-      showToast(!cur ? 'Đã bật âm thanh' : 'Đã tắt âm thanh');
     };
-    document.getElementById('btn-home-sound').onclick = toggleSound;
+    document.querySelectorAll('[data-options]').forEach(button => {
+      button.onclick = () => {
+        document.getElementById('lobby-rule-chips').classList.toggle('hidden', UI.screen !== 'lobby');
+        document.getElementById('btn-lobby-edit-avatar').classList.toggle('hidden', UI.screen !== 'lobby');
+        openModal('modal-options');
+      };
+    });
     document.getElementById('btn-game-sound').onclick = toggleSound;
 
     document.getElementById('btn-game-vfx').onclick = () => {
@@ -2013,12 +2029,9 @@
       const next = cur === 'full' ? 'lite' : 'full';
       window.UnoStorage.updateProfile({ vfxIntensity: next });
       syncAudioVfxButtons();
-      showToast(next === 'full' ? 'Hiệu ứng VFX: Đầy đủ' : 'Hiệu ứng VFX: Nhẹ nhàng');
     };
 
-    document.getElementById('btn-home-rules').onclick = () => openModal('modal-rules');
-    document.getElementById('btn-lobby-rules').onclick = () => openModal('modal-rules');
-    document.getElementById('btn-game-rules').onclick = () => openModal('modal-rules');
+    document.getElementById('btn-game-rules').onclick = () => { closeModal('modal-options'); openModal('modal-rules'); };
     document.getElementById('btn-open-profile').onclick = openProfileModal;
     document.getElementById('btn-open-history').onclick = openHistoryModal;
     document.getElementById('btn-save-profile').onclick = async () => {
@@ -2080,7 +2093,7 @@
     document.getElementById('btn-lobby-leave').onclick = () => {
       openConfirm('Rời phòng chờ?', 'Bạn sẽ thoát khỏi phòng Online hiện tại.', 'Rời phòng', exitToHomeImmediate);
     };
-    document.getElementById('btn-lobby-edit-avatar').onclick = openProfileModal;
+    document.getElementById('btn-lobby-edit-avatar').onclick = () => { closeModal('modal-options'); openProfileModal(); };
     document.getElementById('btn-copy-code').onclick = async () => {
       const code = UI.onlineData?.roomId;
       if (!code) return;
@@ -2351,3 +2364,4 @@
     }
   });
 })();
+

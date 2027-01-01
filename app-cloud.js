@@ -63,7 +63,11 @@ let guestWatchdogTimer = null;
 let hostTickTimer = null;
 let hostAutoDoubleTimer = null;
 let clientSeq = 0;
-let processingActions = false;
+let intentChain = Promise.resolve();
+let roomEpoch = 0;
+let updateFrame = null;
+let renderedRoom = null;
+let renderedHand = null;
 let hostWriteChain = Promise.resolve();
 const processedActionIds = new Set();
 const pendingBeforeAuth = [];
@@ -145,7 +149,23 @@ function clampInt(val, min, max, fallback) {
   return Math.max(min, Math.min(max, n));
 }
 
+// Coalesce public room and private hand snapshots before touching the DOM.
 function emitUpdate() {
+  if (updateFrame !== null) return;
+  updateFrame = requestAnimationFrame(() => {
+    updateFrame = null;
+    if (!lastRoomDoc) return;
+    const prev = renderedRoom;
+    if (prev && prev.publicStateJson === lastRoomDoc.publicStateJson &&
+        prev.hostUid === lastRoomDoc.hostUid && prev.maxPlayers === lastRoomDoc.maxPlayers &&
+        prev.status === lastRoomDoc.status && renderedHand === myPrivateHand) return;
+    renderedRoom = lastRoomDoc;
+    renderedHand = myPrivateHand;
+    publishRoom();
+  });
+}
+
+function publishRoom() {
   if (!window.__app || typeof window.__app.onOnlineRoomUpdate !== 'function') return;
   window.__app.onOnlineRoomUpdate({
     roomId: activeRoomId,
@@ -158,6 +178,10 @@ function emitUpdate() {
 }
 
 function stopRoomListeners() {
+  roomEpoch++;
+  intentChain = Promise.resolve();
+  if (updateFrame !== null) cancelAnimationFrame(updateFrame);
+  updateFrame = renderedRoom = renderedHand = null;
   if (unsubRoom) { unsubRoom(); unsubRoom = null; }
   if (unsubHand) { unsubHand(); unsubHand = null; }
   if (unsubActions) { unsubActions(); unsubActions = null; }
@@ -237,7 +261,7 @@ function buildPublicStateFromEngine(engineState, existingLastEmote, lobbyPlayers
    -------------------------------------------------------------------------- */
 async function hostCommitState(roomId, nextStatus, engineState, lobbyPublicOverride, nextParticipantsOverride, extraEmote, extraChat) {
   const run = async () => {
-    if (!currentUid || !lastRoomDoc) return;
+    if (!currentUid || activeRoomId !== roomId || lastRoomDoc?.hostUid !== currentUid) return;
     notifyLed('syncing');
 
     const now = safeNow(Math.max(Number(lastRoomDoc.updatedAt) || 0, Number(lastRoomDoc.hostHeartbeatAt) || 0));
@@ -305,7 +329,9 @@ async function hostCommitState(roomId, nextStatus, engineState, lobbyPublicOverr
       }
     }
 
+    const epoch = roomEpoch;
     await batch.commit();
+    if (epoch !== roomEpoch || lastRoomDoc?.hostUid !== currentUid || lastRoomDoc.version > nextVersion) return;
 
     // Advance local snapshot immediately so rapid back-to-back host commits never reuse version
     lastRoomDoc = {
@@ -390,26 +416,31 @@ async function hydrateHostFullState(roomId, pub) {
 /* --------------------------------------------------------------------------
    Host Action Processor (processes guest intents from /actions subcollection)
    -------------------------------------------------------------------------- */
-async function processActionQueue(roomId, snap) {
-  if (processingActions || !lastRoomDoc || lastRoomDoc.hostUid !== currentUid) return;
-  if (snap.empty) return;
-  processingActions = true;
-  try {
-    for (const d of snap.docs) {
-      if (processedActionIds.has(d.id)) continue;
-      processedActionIds.add(d.id);
-      const act = d.data();
-      let payload = {};
-      try { payload = JSON.parse(act.payloadJson || '{}'); } catch (_) {}
+// Serialize intent evaluation as well as commits. Each intent sees the previous result.
+function enqueueIntent(roomId, actor, kind, payload, actionId) {
+  const epoch = roomEpoch;
+  const run = async () => {
+    if (epoch !== roomEpoch || roomId !== activeRoomId || lastRoomDoc?.hostUid !== currentUid) return;
+    await applyOnlineIntent(roomId, actor, kind, payload);
+    if (actionId) deleteDoc(doc(db, 'uno_rooms', roomId, 'actions', actionId)).catch(() => {});
+  };
+  const result = intentChain.then(run);
+  intentChain = result.catch(err => {
+    if (epoch === roomEpoch && actionId) processedActionIds.delete(actionId);
+    console.error('[UNO Cloud] Intent failed:', err);
+  });
+  return result;
+}
 
-      await applyOnlineIntent(roomId, act.uid, act.kind, payload);
-      // Clean up processed action doc
-      deleteDoc(doc(db, 'uno_rooms', roomId, 'actions', d.id)).catch(() => {});
-    }
-  } catch (err) {
-    console.error('[UNO Cloud] Error processing action queue:', err);
-  } finally {
-    processingActions = false;
+function processActionQueue(roomId, snap) {
+  if (roomId !== activeRoomId || lastRoomDoc?.hostUid !== currentUid) return;
+  for (const d of snap.docs) {
+    if (processedActionIds.has(d.id)) continue;
+    processedActionIds.add(d.id);
+    const act = d.data();
+    let payload = {};
+    try { payload = JSON.parse(act.payloadJson || '{}') || {}; } catch (_) {}
+    enqueueIntent(roomId, act.uid, act.kind, payload, d.id);
   }
 }
 
@@ -680,7 +711,7 @@ function startWatchdogs(roomId) {
   // Host sends lightweight heartbeat every 5s
   hostHeartbeatTimer = setInterval(async () => {
     if (!lastRoomDoc || !currentUid || lastRoomDoc.hostUid !== currentUid) return;
-    if (navigator.onLine === false) return;
+    if (navigator.onLine === false || Date.now() - lastRoomDoc.hostHeartbeatAt < 4500) return;
     try {
       const now = safeNow(lastRoomDoc.updatedAt);
       await updateDoc(doc(db, 'uno_rooms', roomId), {
@@ -758,11 +789,11 @@ function attachRoom(roomId) {
       const isNowHost = data.hostUid === currentUid;
       if (isNowHost && !wasHost) {
         // Attach host action processor & recover full state if we just inherited host!
-        attachHostActionListener(roomId);
         if (lastPublicState && lastPublicState.phase === 'playing' && !hostFullState) {
           await hydrateHostFullState(roomId, lastPublicState);
           scheduleHostAutomation(roomId);
         }
+        if (roomId === activeRoomId && lastRoomDoc?.hostUid === currentUid) attachHostActionListener(roomId);
       } else if (!isNowHost && unsubActions) {
         unsubActions();
         unsubActions = null;
@@ -1046,7 +1077,7 @@ async function sendAction(kind, payload) {
 
   // If we are the Host, execute locally & commit immediately for zero extra hop!
   if (lastRoomDoc && lastRoomDoc.hostUid === currentUid) {
-    await applyOnlineIntent(activeRoomId, currentUid, kind, payload || {});
+    await enqueueIntent(activeRoomId, currentUid, kind, payload || {});
     return;
   }
 
@@ -1153,3 +1184,4 @@ window.__cloud = {
   hostStartMatch,
   sendAction,
 };
+

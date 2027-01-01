@@ -4,19 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="color-scheme" content="light" />
-  <meta name="theme-color" content="#100744" />
+  <meta name="theme-color" content="#f4f9ff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="UNO" />
   <title>UNO Boardgame — Solo AI, Pass &amp; Play &amp; Online</title>
 
-  <link rel="icon" type="image/svg+xml" href="./icon-192.svg?v=5" />
-  <link rel="apple-touch-icon" href="./icon-192.svg?v=5" />
-  <link rel="manifest" href="./manifest.webmanifest?v=5" />
+  <link rel="icon" type="image/svg+xml" href="./icon-192.svg?v=6" />
+  <link rel="apple-touch-icon" href="./icon-192.svg?v=6" />
+  <link rel="manifest" href="./manifest.webmanifest?v=6" />
 
   <link rel="preload" as="font" href="./assets/sky/nunito.woff2" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="./uno-cards.css?v=5" />
-  <link rel="stylesheet" href="./uno-vfx.css?v=5" />
+  <link rel="stylesheet" href="./uno-cards.css?v=6" />
+  <link rel="stylesheet" href="./uno-vfx.css?v=6" />
 
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -1359,7 +1359,7 @@
     }
     .toast.is-show { opacity: 1; transform: translate(-50%, 0); }
   </style>
-  <link rel="stylesheet" href="./sky.css?v=5" />
+  <link rel="stylesheet" href="./sky.css?v=6" />
 </head>
 <body>
   <!-- Internal SVG Icon Sprite (Zero external icon CDN) -->
@@ -1441,10 +1441,8 @@
           <span>UNO</span>
         </div>
         <div class="header-actions no-zoom-tap">
-          <button type="button" class="btn btn-icon" id="btn-home-sound" aria-label="Bật tắt âm thanh"></button>
-          <button type="button" class="btn" id="btn-home-rules" aria-label="Luật chơi">
-            <svg width="20" height="20"><use href="#icon-book"/></svg>
-            <span>Luật chơi</span>
+          <button type="button" class="btn btn-icon" data-options aria-label="Tuỳ chọn" aria-haspopup="dialog">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h9m6 0h3"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
           </button>
           <button type="button" class="profile-chip" id="btn-open-profile" aria-label="Hồ sơ người chơi">
             <span id="home-avatar" class="profile-chip-av"></span>
@@ -1583,9 +1581,8 @@
         </div>
         <div class="header-actions no-zoom-tap">
           <span class="sync-led led-syncing" id="lobby-sync-led" aria-label="Trạng thái đồng bộ"></span>
-          <button type="button" class="btn" id="btn-lobby-edit-avatar" style="min-height:40px;padding:0 11px;font-size:12.5px;">Avatar</button>
-          <button type="button" class="btn btn-icon" id="btn-lobby-rules" aria-label="Luật chơi">
-            <svg width="19" height="19"><use href="#icon-book"/></svg>
+          <button type="button" class="btn btn-icon" data-options aria-label="Tuỳ chọn" aria-haspopup="dialog">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h9m6 0h3"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
           </button>
         </div>
       </div>
@@ -1665,8 +1662,7 @@
         </form>
       </section>
 
-      <!-- Compact Rule Chips -->
-      <div id="lobby-rule-chips" class="lobby-rule-chips no-zoom-tap"></div>
+
     </main>
   </div>
 
@@ -1684,13 +1680,9 @@
       </div>
       <div class="header-actions no-zoom-tap">
         <span class="sync-led led-synced hidden" id="game-sync-led" aria-label="Trạng thái đồng bộ"></span>
-        <button type="button" class="btn btn-icon" id="btn-game-sound" aria-label="Âm thanh"></button>
-        <button type="button" class="btn btn-icon" id="btn-game-vfx" aria-label="Mức VFX">
-          <svg width="18" height="18"><use href="#icon-spark"/></svg>
-        </button>
-        <button type="button" class="btn btn-icon" id="btn-game-rules" aria-label="Luật chơi">
-          <svg width="18" height="18"><use href="#icon-book"/></svg>
-        </button>
+        <button type="button" class="btn btn-icon" data-options aria-label="Tuỳ chọn" aria-haspopup="dialog">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h9m6 0h3"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+          </button>
       </div>
     </header>
 
@@ -1818,6 +1810,24 @@
   </div>
 
   <!-- ==================== MODAL: GAME SETUP ==================== -->
+  <div id="modal-options" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="options-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="options-title">Tuỳ chọn</h3>
+        <button type="button" class="btn btn-icon" data-close-modal="modal-options" aria-label="Đóng">
+          <svg width="18" height="18"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll">
+        <button type="button" class="btn" id="btn-game-sound"></button>
+        <button type="button" class="btn" id="btn-game-vfx"></button>
+        <div id="lobby-rule-chips" class="lobby-rule-chips no-zoom-tap"></div>
+        <button type="button" class="btn" id="btn-lobby-edit-avatar">Tên và ảnh đại diện</button>
+        <button type="button" class="btn" id="btn-game-rules">Luật chơi</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-setup" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="setup-title">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -1954,15 +1964,15 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Modular Zero-Build Scripts (Cache-Synced ?v=5) -->
-  <script src="./uno-avatars.js?v=5" defer></script>
-  <script src="./uno-cards.js?v=5" defer></script>
-  <script src="./uno-vfx.js?v=5" defer></script>
-  <script src="./uno-voice.js?v=5" defer></script>
-  <script src="./uno-storage.js?v=5" defer></script>
-  <script src="./uno-engine.js?v=5" defer></script>
-  <script src="./app-qr.js?v=5" defer></script>
-  <script src="./app-ui.js?v=5" defer></script>
-  <script type="module" src="./app-cloud.js?v=5" async></script>
+  <!-- Modular Zero-Build Scripts (Cache-Synced ?v=6) -->
+  <script src="./uno-avatars.js?v=6" defer></script>
+  <script src="./uno-cards.js?v=6" defer></script>
+  <script src="./uno-vfx.js?v=6" defer></script>
+  <script src="./uno-voice.js?v=6" defer></script>
+  <script src="./uno-storage.js?v=6" defer></script>
+  <script src="./uno-engine.js?v=6" defer></script>
+  <script src="./app-qr.js?v=6" defer></script>
+  <script src="./app-ui.js?v=6" defer></script>
+  <script type="module" src="./app-cloud.js?v=6" async></script>
 </body>
 </html>
